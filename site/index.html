@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VoxBlu — Fast, Offline Speech-to-Text Built in Blood</title>
+  <meta name="description" content="Open-source offline speech-to-text dictation that types where you focus. Native Blood GPU app powered by Telegram TinyASR (~32 MB, 75 languages)." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="#top">
+      <span class="dot"></span>
+      <span>Vox<span class="blu">Blu</span></span>
+    </a>
+    <nav class="links">
+      <a href="#features">Features</a>
+      <a href="#models">Models</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/Vassity/voxblu" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="pill">Open Source · MIT · Blood 0.0.28 + TinyASR</div>
+      <h1>Speak naturally.<br />Type <span class="grad">anywhere.</span></h1>
+      <p class="lead">
+        A 5 MB native GPU desktop dictation app that transcribes offline in 75 languages
+        and pastes straight into your focused chat or editor — no cloud, no GPU required, no voice cloning.
+      </p>
+
+      <div class="cta-row">
+        <a class="btn primary" href="https://github.com/Vassity/voxblu" target="_blank" rel="noopener">View on GitHub</a>
+        <a class="btn ghost" href="#install">Quick Install</a>
+      </div>
+
+      <!-- Interactive Live Overlay Playground -->
+      <div class="playground">
+        <div class="hud-frame" id="hudFrame">
+          <div class="hud-caption" id="hudCaption">And so my fellow Americans, ask not what your country…</div>
+          <canvas id="overlayCanvas" width="760" height="140" aria-label="Interactive VoxBlu overlay animation preview"></canvas>
+        </div>
+
+        <div class="controls">
+          <div class="ctrl-group" role="group" aria-label="Overlay Preset">
+            <span class="ctrl-lbl">Preset</span>
+            <button class="chip active" data-preset="strands">Flowing Strands</button>
+            <button class="chip" data-preset="waveform">Waveform Pill</button>
+            <button class="chip" data-preset="dots">Living Dots</button>
+            <button class="chip" data-preset="orb">Pulse Orb</button>
+            <button class="chip" data-preset="radial">Radial HUD</button>
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-group" role="group" aria-label="Overlay State">
+              <span class="ctrl-lbl">State</span>
+              <button class="chip sm active" data-state="listening">Listening</button>
+              <button class="chip sm" data-state="polishing">Polishing</button>
+              <button class="chip sm" data-state="pasted">Pasted</button>
+            </div>
+            <div class="ctrl-group" role="group" aria-label="Accent Theme">
+              <span class="ctrl-lbl">Theme</span>
+              <button class="swatch active" data-accent="blue" title="Electric Blue" style="--c1:#3B82F6;--c2:#38D8FF"></button>
+              <button class="swatch" data-accent="cyan" title="Cyan Pulse" style="--c1:#06B6D4;--c2:#67E8F9"></button>
+              <button class="swatch" data-accent="coral" title="Blood Coral" style="--c1:#FF4D5A;--c2:#FF9E80"></button>
+              <button class="swatch" data-accent="aurora" title="Aurora" style="--c1:#6366F1;--c2:#2DD4BF"></button>
+              <button class="swatch" data-accent="mono" title="Mono" style="--c1:#E2E8F0;--c2:#94A3B8"></button>
+            </div>
+          </div>
+        </div>
+        <p class="hint">Live HTML5 Canvas simulation of VoxBlu’s 5 native GPU renderers (synthetic voice envelope).</p>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <h2>Built for daily typing replacement</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>~32 MB Offline Models</h3>
+          <p>Telegram’s INT4 Zipformer TinyASR models run pure CPU across 75 languages with built-in punctuation, capitalization, and word timestamps.</p>
+        </article>
+        <article class="card">
+          <h3>Live Stream + 2nd Pass</h3>
+          <p>See words stream live inside the overlay while speaking. Stopping triggers a full-context <code>beam=4</code> pass plus optional paragraph formatting.</p>
+        </article>
+        <article class="card">
+          <h3>Zero Focus Steal</h3>
+          <p>Anchored above fullscreen apps using Wayland <code>zwlr_layer_shell_v1</code> with click-through input and non-activating keyboard mode.</p>
+        </article>
+        <article class="card">
+          <h3>Clipboard-Safe Smart Paste</h3>
+          <p>Saves your current clipboard, pastes via <code>Ctrl+V</code> or <code>Shift+Insert</code> (or direct type), then restores your original clipboard automatically.</p>
+        </article>
+        <article class="card">
+          <h3>Auto Language ID</h3>
+          <p>Optional 3.9 MB <code>tinylid</code> model detects the spoken language and replays buffered opening audio so first words are never lost.</p>
+        </article>
+        <article class="card">
+          <h3>Native Blood + Safe Downloads</h3>
+          <p>5 MB native binary built in Blood 0.0.28. HTTPS model downloads use system <code>libcurl</code> with atomic temp-file gunzip verification.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="models" class="section">
+      <h2>Model Lineup</h2>
+      <p class="sub">TinyASR runs out of the box in v1.0. Heavy GPU engines are scheduled for v1.1 behind the same pluggable engine interface.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Model / Engine</th>
+              <th>Download</th>
+              <th>Languages</th>
+              <th>Hardware</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>TinyASR (Telegram INT4)</strong></td>
+              <td>30–39 MB / pack</td>
+              <td>75 languages &amp; scripts</td>
+              <td>CPU only (~120 MB RAM)</td>
+              <td><span class="badge ok">v1.0 Built In</span></td>
+            </tr>
+            <tr>
+              <td><strong>TinyLID</strong> (Language ID)</td>
+              <td>3.9 MB</td>
+              <td>78 languages</td>
+              <td>CPU only</td>
+              <td><span class="badge ok">v1.0 Companion</span></td>
+            </tr>
+            <tr>
+              <td><strong>TinyPar</strong> (Paragraphs)</td>
+              <td>0.7 MB</td>
+              <td>Automatic breaks</td>
+              <td>CPU only</td>
+              <td><span class="badge ok">v1.0 Companion</span></td>
+            </tr>
+            <tr>
+              <td>Qwen3-ASR 1.7B</td>
+              <td>~1.2 GB (GGUF)</td>
+              <td>52 languages &amp; dialects</td>
+              <td>GPU optional</td>
+              <td><span class="badge plan">Planned v1.1</span></td>
+            </tr>
+            <tr>
+              <td>Whisper Large v3 Turbo</td>
+              <td>~574 MB–1.6 GB</td>
+              <td>99 languages</td>
+              <td>Vulkan / CUDA</td>
+              <td><span class="badge plan">Planned v1.1</span></td>
+            </tr>
+            <tr>
+              <td>Parakeet TDT 0.6B v3</td>
+              <td>~650 MB (ONNX)</td>
+              <td>25 European languages</td>
+              <td>CPU / GPU</td>
+              <td><span class="badge plan">Planned v1.1</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="install" class="section">
+      <h2>Quick Start (Linux x86-64)</h2>
+      <p class="sub">Full support on Hyprland, Sway, River, Niri, KDE Wayland, and X11. GNOME Wayland runs toggle-only with clipboard fallback unless <code>ydotool</code> is installed.</p>
+
+      <div class="snippets">
+        <div class="snip">
+          <div class="snip-head">
+            <span>Build from source</span>
+            <button class="copy-btn" data-copy="git clone https://github.com/Vassity/voxblu.git
+cd voxblu
+./scripts/build-tinyasr.sh
+blood build voxblu.main -o build/voxblu">Copy</button>
+          </div>
+          <pre><code>git clone https://github.com/Vassity/voxblu.git
+cd voxblu
+./scripts/build-tinyasr.sh
+blood build voxblu.main -o build/voxblu</code></pre>
+        </div>
+
+        <div class="snip">
+          <div class="snip-head">
+            <span>Hyprland binding</span>
+            <button class="copy-btn" data-copy="bind = SUPER, H, exec, voxblu toggle --launch">Copy</button>
+          </div>
+          <pre><code>bind = SUPER, H, exec, voxblu toggle --launch</code></pre>
+        </div>
+
+        <div class="snip">
+          <div class="snip-head">
+            <span>Sway binding</span>
+            <button class="copy-btn" data-copy="bindsym $mod+h exec voxblu toggle --launch">Copy</button>
+          </div>
+          <pre><code>bindsym $mod+h exec voxblu toggle --launch</code></pre>
+        </div>
+      </div>
+
+      <div class="arch-box">
+        <img src="assets/architecture.svg" alt="VoxBlu single-process offline dictation pipeline" />
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>VoxBlu · MIT License © 2026 Vassity</span>
+    <span>No telemetry · No cloud · Speech-to-text only</span>
+    <a href="https://github.com/Vassity/voxblu" target="_blank" rel="noopener">GitHub</a>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

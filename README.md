@@ -1,0 +1,165 @@
+<div align="center">
+
+<img src="docs/assets/banner.svg" alt="VoxBlu — Offline Speech-to-Text in Blood" width="100%">
+
+<p>
+  <strong>Fast, private, open-source speech-to-text dictation that types directly into any focused window.</strong><br>
+  Built in <a href="https://github.com/anomalyco/blood">Blood</a> · Powered by <a href="https://huggingface.co/TelegramMessenger/TinyASR">Telegram TinyASR</a> · Inspired by <a href="https://github.com/cjpais/Handy">Handy</a> &amp; <a href="https://github.com/peteonrails/voxtype">Voxtype</a>
+</p>
+
+<p>
+  <a href="https://vassity.github.io/voxblu/">Website</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#overlay-presets">Overlay Presets</a> ·
+  <a href="#models">Models</a> ·
+  <a href="#install--build">Install &amp; Build</a> ·
+  <a href="#roadmap">Roadmap</a>
+</p>
+
+</div>
+
+---
+
+## Why VoxBlu?
+
+Instead of typing into a chat box, editor, or terminal, tap a hotkey, speak naturally, and let VoxBlu paste clean, punctuated text right where your cursor is — **100% locally**, with **zero cloud APIs**, **zero telemetry**, and **no GPU required**.
+
+- **Tiny binary & tiny models:** Compiles to a **~5 MB native executable** linked against [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr) (Apache 2.0). Language packs are just **~30–38 MB** compressed and run pure-CPU across **75 languages & scripts**.
+- **Live streaming + full-context second pass:** Shows live words in the floating overlay as you speak, then runs TinyASR's higher-accuracy `beam=4` pass (plus optional `tinypar` paragraph formatting) before pasting.
+- **Auto language detection (`tinylid`):** Buffers the opening speech, detects the language from your installed packs (78 languages, ~4 MB), and replays the buffer so opening words are never dropped.
+- **Never steals focus or ruins your clipboard:** Uses Wayland `zwlr_layer_shell_v1` `OverlayHud` (`keyboard: None`, click-through), saves your previous clipboard, pastes via `Ctrl+V` / `Shift+Insert`, and restores your clipboard cleanly.
+- **Speech-to-text only:** No voice cloning, no TTS, no accounts.
+
+---
+
+## Overlay Presets
+
+<img src="docs/assets/presets.svg" alt="VoxBlu 5 GPU Overlay Animation Presets" width="100%">
+
+Every preset uses a perceptual decibel scale (`-52 dBFS` → `-6 dBFS`), peak-attack smoothing, and state-aware transitions (`Listening` → `Detecting` → `Polishing` → `Pasted` → `Error`). The Dashboard previews and live Wayland HUD share the exact same renderer (`src/ui/visuals.blood`).
+
+---
+
+## Dashboard Preview
+
+<img src="docs/assets/dashboard-preview.svg" alt="VoxBlu Dashboard Layout Preview" width="100%">
+
+Simple Handy-style sidebar across 8 focused tabs: **Home**, **Models**, **Overlay**, **History**, **Hotkeys & Typing**, **Dictionary**, **Settings**, and **About**.
+
+---
+
+## Architecture
+
+<img src="docs/assets/architecture.svg" alt="VoxBlu Architecture Pipeline" width="100%">
+
+- **Native app:** Written in Blood `0.0.28` with `pkg/ui` (wgpu-native Vulkan/Metal/D3D12 + Wayland layer-shell).
+- **Minimal C host shim (`native/`):** ALSA/PipeWire 16 kHz mono capture, safe `fork`/`execvp` paste & injection (never shell strings), Unix domain socket IPC (`0600`), and **system `libcurl` + `zlib`** HTTPS model downloads (avoiding Blood's unaudited TLS).
+- **Speech engine:** Static `libtinyasr.a` built cleanly from pinned commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84` (`third_party/tinyasr/PIN`).
+
+---
+
+## Models
+
+Models are downloaded on demand from [`TelegramMessenger/TinyASR`](https://huggingface.co/TelegramMessenger/TinyASR) directly into `$XDG_DATA_HOME/voxblu/models/` (never bundled inside the repo or release tarball).
+
+| Pack | Languages | Download Size | Notes |
+| --- | --- | ---: | --- |
+| `en-es-it-pt` | English, Spanish, Italian, Portuguese | 32.2 MB | Recommended default |
+| `en-ru-uk` | English, Russian, Ukrainian | 33.4 MB | Strong Slavic + English accuracy |
+| `fr-de` | French, German | 32.3 MB | Western European bilingual |
+| `nl-sv-no-da-is-af` | Dutch, Swedish, Norwegian, Danish, Icelandic, Afrikaans | 38.3 MB | Nordic & Dutch |
+| `pl-cs-sk` | Polish, Czech, Slovak | 31.8 MB | Central European |
+| `ja` | Japanese | 38.8 MB | Kanji + Kana |
+| `ko` | Korean | 37.8 MB | Dedicated INT4 |
+| `zh` | Chinese (Mandarin) | 37.2 MB | CJK punctuation |
+| `ar` | Arabic | 31.3 MB | Dedicated INT4 |
+| `hi-mr-ur` | Hindi, Marathi, Urdu | 31.8 MB | South Asian trio |
+| `tr-az` | Turkish, Azerbaijani | 31.3 MB | Turkic bilingual |
+| `id-ms` | Indonesian, Malay | 31.3 MB | Southeast Asian bilingual |
+| `vi` | Vietnamese | 36.8 MB | Dedicated INT4 |
+
+Companion files:
+- `silero_vad.onnx` (**1.9 MB**, required) — Voice activity detection
+- `tinylid.bin` (**3.9 MB**, optional) — 78-language spoken language identification
+- `tinypar.tpar` (**0.7 MB**, optional) — Automatic paragraph formatting on stop
+
+Published TinyASR English FLEURS WER is **~7.8%** (Russian **5.1%**, Ukrainian **6.5%**, Indonesian **5.9%** — see [full TinyASR benchmarks](https://dkaraush.github.io/tinyasr/benchmark.html)).
+
+---
+
+## Install & Build
+
+### Compositor Support (v1.0)
+- **Full support:** wlroots Wayland (**Hyprland**, **Sway**, River, Niri), **KDE Wayland**, and **X11** (install `wl-clipboard` + `wtype` on Wayland, or `xclip` + `xdotool` on X11).
+- **Degraded on GNOME Wayland:** Mutter does not support `zwlr_layer_shell_v1` or `zwp_virtual_keyboard_manager_v1` and lacks native key-release binds. VoxBlu runs toggle-only with clipboard fallback (or optional `ydotool` if configured).
+
+### Build from Source (Linux x86-64)
+
+Prerequisites:
+- [Blood `0.0.28`](https://blood-lang.org) (`curl -fsSL https://blood-lang.org/install.sh | sh`)
+- Clang 19+
+- Rust & Cargo (to compile `libtinyasr.a`)
+- `wgpu-native` `v29.0.1.1` installed in `/usr/local/{include/webgpu,lib}` *(note: Blood `0.0.28`'s external-package confinement requires headers under a system prefix such as `/usr/local/include` to link the GPU renderer; without it, `blood build` still compiles the headless/CLI binary)*
+- Dev packages: `wayland-client`, `wayland-cursor`, `xcb`, `xkbcommon`, `freetype2`, `harfbuzz`, `fontconfig`, `alsa`, `libpipewire-0.3`, `libcurl`, `zlib`
+
+```sh
+git clone https://github.com/Vassity/voxblu.git
+cd voxblu
+
+# 1. Build TinyASR static library (pinned commit, Apache 2.0)
+./scripts/build-tinyasr.sh
+
+# 2. Run pure-Blood unit tests & C shim tests
+blood test
+clang -std=c23 -Wall -Wextra -Werror -O2 \
+  native/voxblu_audio.c native/voxblu_inject.c native/voxblu_ipc.c native/voxblu_dl.c native/tests_shim.c \
+  -Inative $(pkg-config --cflags --libs alsa libcurl zlib) -lpthread -lm -o build/tests_shim
+./build/tests_shim
+
+# 3. Build VoxBlu
+blood build voxblu.main -o build/voxblu
+
+# 4. Smoke test
+./build/voxblu --headless-smoke
+```
+
+### Usage & Hotkey Binding
+
+```sh
+voxblu                     # Open Dashboard (or focus running instance)
+voxblu daemon              # Start headless in background for hotkeys
+voxblu toggle --launch     # Toggle recording (auto-launches daemon if absent)
+voxblu start / stop        # Push-to-talk press / release
+voxblu status              # Print idle | detecting | listening | polishing | pasted | error
+voxblu transcribe file.wav # Offline WAV transcription [--lang en|auto|...]
+voxblu quit                # Clean shutdown
+```
+
+**Hyprland** (`~/.config/hypr/hyprland.conf`):
+```conf
+bind = SUPER, H, exec, voxblu toggle --launch
+# Or push-to-talk:
+bind  = , F9, exec, voxblu start
+bindr = , F9, exec, voxblu stop
+```
+
+**Sway** (`~/.config/sway/config`):
+```conf
+bindsym $mod+h exec voxblu toggle --launch
+```
+
+---
+
+## Roadmap
+
+- **v1.0 (Current):** Native Blood dashboard, 5 GPU overlay presets, TinyASR streaming + `beam=4` second pass, TinyLID auto-detect, TinyPar paragraphs, custom dictionary context biasing, clipboard-preserving paste, CLI/IPC, static website.
+- **v1.1 (Planned):** Optional downloadable heavy GPU engine sidecars — **Qwen3-ASR 1.7B** (Apache 2.0), **Whisper Large v3 Turbo** (MIT), and **Parakeet TDT 0.6B v3** (CC-BY 4.0) — plugged cleanly into `src/engine/mod.blood`.
+- **v1.2 (Planned):** Signed macOS (Metal) & Windows (D3D12) releases, plus in-browser TinyASR WebAssembly demo on the website.
+
+---
+
+## License & Credits
+
+- **VoxBlu:** [MIT License](LICENSE) © 2026 Vassity
+- **Third-party notices:** See [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) (`dkaraush/tinyasr`, `TelegramMessenger/TinyASR`, Silero VAD, `anomalyco/blood`, `wgpu-native`).
+- **Inspiration:** Dashboard clarity inspired by [Handy](https://github.com/cjpais/Handy); perceptual waveform scaling and layer-shell OSD inspired by [Voxtype](https://github.com/peteonrails/voxtype).

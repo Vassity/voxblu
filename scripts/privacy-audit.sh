@@ -29,7 +29,8 @@ mapfile -t FILES < <(git ls-files --cached --others --exclude-standard | grep -v
 
 if [[ ${#FILES[@]} -gt 0 ]]; then
     for pat in "${PATTERNS[@]}"; do
-        if grep -EnI "$pat" -- "${FILES[@]}" 2>/dev/null | grep -v 'example\.com' | grep -v 'noreply\.github\.com'; then
+        if grep -EnI "$pat" -- "${FILES[@]}" 2>/dev/null \
+            | grep -vE 'example\.com|noreply\.github\.com|box-shadow|text-shadow|drop-shadow|shadowBlur|shadowColor|shadowOffset|shadowless|shadowed'; then
             echo "PRIVACY AUDIT FAIL: matched pattern '$pat' in working tree" >&2
             FAIL=1
         fi

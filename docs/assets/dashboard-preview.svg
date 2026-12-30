@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" role="img" aria-label="VoxBlu dashboard layout preview">
+  <rect width="1200" height="620" rx="20" fill="#090D16" stroke="#223254" stroke-width="1.5"/>
+
+  <!-- Window Titlebar -->
+  <rect width="1200" height="44" rx="20" fill="#0C1220"/>
+  <rect y="24" width="1200" height="20" fill="#0C1220"/>
+  <line x1="0" y1="44" x2="1200" y2="44" stroke="#1E2D4A"/>
+  <circle cx="24" cy="22" r="6" fill="#334155"/>
+  <circle cx="44" cy="22" r="6" fill="#334155"/>
+  <circle cx="64" cy="22" r="6" fill="#334155"/>
+  <text x="600" y="27" text-anchor="middle" fill="#94A3B8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="500">VoxBlu — Native Blood GPU Dashboard (vector layout preview)</text>
+
+  <!-- Sidebar -->
+  <rect x="1" y="45" width="236" height="574" fill="#0D1321"/>
+  <line x1="237" y1="45" x2="237" y2="619" stroke="#1E2D4A"/>
+
+  <g transform="translate(26, 72)" font-family="ui-sans-serif, system-ui, sans-serif">
+    <circle cx="8" cy="10" r="7" fill="#3B82F6"/>
+    <text x="24" y="16" fill="#F8FAFC" font-size="20" font-weight="750">Vox<tspan fill="#38D8FF">Blu</tspan></text>
+    <text x="0" y="38" fill="#67E8F9" font-size="11.5">Offline · TinyASR · Blood</text>
+
+    <!-- Nav items -->
+    <g transform="translate(-8, 60)" font-size="14">
+      <rect width="200" height="38" rx="9" fill="#3B82F6" fill-opacity="0.16" stroke="#3B82F6" stroke-opacity="0.45"/>
+      <text x="16" y="24" fill="#F8FAFC" font-weight="600">Home</text>
+      <text x="16" y="66" fill="#8A9BB8">Models</text>
+      <text x="16" y="106" fill="#8A9BB8">Overlay</text>
+      <text x="16" y="146" fill="#8A9BB8">History</text>
+      <text x="16" y="186" fill="#8A9BB8">Hotkeys &amp; Typing</text>
+      <text x="16" y="226" fill="#8A9BB8">Dictionary</text>
+      <text x="16" y="266" fill="#8A9BB8">Settings</text>
+      <text x="16" y="306" fill="#8A9BB8">About</text>
+    </g>
+    <text x="0" y="492" fill="#64748B" font-size="11.5">v1.0.0 · Local Only</text>
+    <text x="0" y="510" fill="#475569" font-size="11.5">Zero telemetry</text>
+  </g>
+
+  <!-- Main Content -->
+  <g transform="translate(282, 82)" font-family="ui-sans-serif, system-ui, sans-serif">
+    <text x="0" y="24" fill="#F1F5F9" font-size="26" font-weight="700">Ready to dictate</text>
+    <text x="0" y="48" fill="#8A9BB8" font-size="14">Speak into your microphone and VoxBlu types directly into whatever window is focused.</text>
+
+    <!-- Hero card -->
+    <rect y="72" width="874" height="162" rx="14" fill="#121928" stroke="#23304A"/>
+    <circle cx="28" cy="106" r="6" fill="#3B82F6"/>
+    <text x="44" y="111" fill="#60A5FA" font-size="14" font-weight="600">Ready</text>
+    <rect x="640" y="90" width="210" height="30" rx="15" fill="#0F2A38" stroke="#38D8FF" stroke-opacity="0.4"/>
+    <text x="745" y="110" text-anchor="middle" fill="#67E8F9" font-family="ui-monospace, monospace" font-size="12">TinyASR · en-es-it-pt</text>
+
+    <rect x="24" y="138" width="174" height="44" rx="10" fill="#3B82F6"/>
+    <text x="111" y="165" text-anchor="middle" fill="#FFFFFF" font-size="14" font-weight="650">Start Dictation</text>
+    <rect x="212" y="138" width="164" height="44" rx="10" fill="#182135" stroke="#2C3E60"/>
+    <text x="294" y="165" text-anchor="middle" fill="#E2E8F0" font-size="14" font-weight="550">Preview Overlay</text>
+    <text x="398" y="165" fill="#8A9BB8" font-size="13.5">Hotkey Setup</text>
+    <text x="24" y="212" fill="#7D93BA" font-size="12.5">Bind `voxblu toggle` in Hyprland/Sway · Overlay uses Wayland layer-shell (no focus steal).</text>
+
+    <!-- Middle 2 cards -->
+    <g transform="translate(0, 254)">
+      <rect width="428" height="122" rx="14" fill="#121928" stroke="#23304A"/>
+      <text x="22" y="34" fill="#F1F5F9" font-size="15" font-weight="650">Microphone</text>
+      <text x="22" y="56" fill="#8A9BB8" font-size="12.5">Device: default (16 kHz mono)</text>
+      <rect x="22" y="72" width="384" height="12" rx="6" fill="#182135"/>
+      <rect x="22" y="72" width="212" height="12" rx="6" fill="#3B82F6"/>
+      <text x="22" y="106" fill="#7D93BA" font-family="ui-monospace, monospace" font-size="12">-24 dBFS</text>
+
+      <rect x="446" width="428" height="122" rx="14" fill="#121928" stroke="#23304A"/>
+      <text x="468" y="34" fill="#F1F5F9" font-size="15" font-weight="650">Overlay · Flowing Strands</text>
+      <rect x="468" y="50" width="384" height="54" rx="14" fill="#090E1A" stroke="#38D8FF" stroke-opacity="0.35"/>
+      <path d="M498 77 C560 46, 610 108, 660 77 C710 46, 760 108, 822 77" fill="none" stroke="#3B82F6" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M510 77 C568 98, 616 56, 664 77 C712 98, 756 56, 810 77" fill="none" stroke="#38D8FF" stroke-width="2" stroke-linecap="round"/>
+    </g>
+
+    <!-- Recent transcripts card -->
+    <g transform="translate(0, 396)">
+      <rect width="874" height="110" rx="14" fill="#121928" stroke="#23304A"/>
+      <text x="22" y="32" fill="#F1F5F9" font-size="15" font-weight="650">Recent transcripts</text>
+      <text x="22" y="64" fill="#E2E8F0" font-size="13.5">"And so my fellow Americans. Ask not what your country can do for you."</text>
+      <text x="22" y="84" fill="#7D93BA" font-family="ui-monospace, monospace" font-size="11.5">en · 11s · smart-paste</text>
+      <rect x="786" y="48" width="66" height="30" rx="7" fill="#182135" stroke="#2C3E60"/>
+      <text x="819" y="68" text-anchor="middle" fill="#CBD5E1" font-size="12.5">Copy</text>
+    </g>
+  </g>
+</svg>

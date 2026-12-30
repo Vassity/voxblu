@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="VoxBlu banner">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#060A14"/>
+      <stop offset="55%" stop-color="#0B1326"/>
+      <stop offset="100%" stop-color="#081020"/>
+    </linearGradient>
+    <radialGradient id="glowL" cx="22%" cy="52%" r="48%">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowR" cx="78%" cy="48%" r="42%">
+      <stop offset="0%" stop-color="#38D8FF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#38D8FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="strand1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0"/>
+      <stop offset="22%" stop-color="#3B82F6" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#38D8FF" stop-opacity="1"/>
+      <stop offset="78%" stop-color="#3B82F6" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#38D8FF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="strand2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38D8FF" stop-opacity="0"/>
+      <stop offset="28%" stop-color="#38D8FF" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#60A5FA" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#60A5FA" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="blurSoft" x="-10%" y="-40%" width="120%" height="180%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="360" rx="22" fill="url(#bg)"/>
+  <rect width="1200" height="360" rx="22" fill="url(#glowL)"/>
+  <rect width="1200" height="360" rx="22" fill="url(#glowR)"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="358.5" rx="21.5" fill="none" stroke="#223254" stroke-width="1.5"/>
+
+  <!-- Subtle flowing strands graphic behind right half -->
+  <g transform="translate(0, 12)">
+    <path d="M520 185 C620 90, 700 280, 810 175 C910 80, 1000 265, 1130 185"
+          fill="none" stroke="#3B82F6" stroke-width="18" opacity="0.22" filter="url(#blurSoft)"/>
+    <path d="M520 185 C620 90, 700 280, 810 175 C910 80, 1000 265, 1130 185"
+          fill="none" stroke="url(#strand1)" stroke-width="4" stroke-linecap="round"/>
+    <path d="M540 185 C645 250, 725 110, 835 190 C935 260, 1015 115, 1120 185"
+          fill="none" stroke="url(#strand2)" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M565 185 C665 140, 760 235, 860 160 C950 98, 1030 225, 1110 185"
+          fill="none" stroke="url(#strand2)" stroke-width="1.8" opacity="0.65" stroke-linecap="round"/>
+  </g>
+
+  <!-- Floating HUD pill mockup inside banner -->
+  <g transform="translate(715, 224)">
+    <rect width="318" height="58" rx="29" fill="#090E1A" fill-opacity="0.9" stroke="#38D8FF" stroke-opacity="0.48" stroke-width="1.5"/>
+    <circle cx="30" cy="29" r="6" fill="#38D8FF"/>
+    <circle cx="30" cy="29" r="11" fill="#38D8FF" opacity="0.2"/>
+    <text x="52" y="34" fill="#E2E8F0" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="500">Listening · live streaming…</text>
+  </g>
+
+  <!-- Brand Lockup -->
+  <g transform="translate(72, 92)">
+    <circle cx="16" cy="24" r="12" fill="#3B82F6"/>
+    <circle cx="16" cy="24" r="19" fill="#38D8FF" opacity="0.2"/>
+    <text x="46" y="36" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="56" font-weight="750" letter-spacing="-1.5">Vox<tspan fill="#38D8FF">Blu</tspan></text>
+
+    <text x="0" y="88" fill="#B6C6E3" font-family="ui-sans-serif, system-ui, sans-serif" font-size="22" font-weight="400">
+      Offline speech-to-text dictation that types where you focus.
+    </text>
+    <text x="0" y="118" fill="#7D93BA" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16">
+      Native GPU desktop app in Blood · Powered by Telegram TinyASR · Zero cloud
+    </text>
+
+    <!-- Pills -->
+    <g transform="translate(0, 150)" font-family="ui-monospace, monospace" font-size="13" font-weight="600">
+      <rect width="128" height="32" rx="16" fill="#13223F" stroke="#3B82F6" stroke-opacity="0.5"/>
+      <text x="64" y="21" text-anchor="middle" fill="#93C5FD">Blood 0.0.28</text>
+
+      <rect x="140" width="152" height="32" rx="16" fill="#0F2A38" stroke="#38D8FF" stroke-opacity="0.45"/>
+      <text x="216" y="21" text-anchor="middle" fill="#67E8F9">TinyASR · ~32 MB</text>
+
+      <rect x="304" width="124" height="32" rx="16" fill="#162136" stroke="#334155"/>
+      <text x="366" y="21" text-anchor="middle" fill="#CBD5E1">75 Languages</text>
+
+      <rect x="440" width="110" height="32" rx="16" fill="#162136" stroke="#334155"/>
+      <text x="495" y="21" text-anchor="middle" fill="#CBD5E1">MIT License</text>
+    </g>
+  </g>
+</svg>

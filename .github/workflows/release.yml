@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  linux-x86_64:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dev packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang libasound2-dev libcurl4-openssl-dev zlib1g-dev \
+            libwayland-dev libxcb1-dev libxkbcommon-dev \
+            libfreetype-dev libharfbuzz-dev libfontconfig1-dev \
+            libvulkan-dev pkg-config curl unzip ca-certificates
+
+      - name: Install wgpu-native v29.0.1.1 into /usr/local
+        run: |
+          curl -fsSL https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip -o /tmp/wgpu.zip
+          unzip -q /tmp/wgpu.zip -d /tmp/wgpu
+          sudo cp -r /tmp/wgpu/include/* /usr/local/include/
+          sudo cp -r /tmp/wgpu/lib/* /usr/local/lib/
+          sudo ldconfig
+
+      - name: Build libtinyasr.a
+        uses: dtolnay/rust-toolchain@stable
+      - run: ./scripts/build-tinyasr.sh
+
+      - name: Install Blood 0.0.28
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Build VoxBlu release tarball
+        run: |
+          blood pkg lock
+          blood build voxblu.main --opt -o build/voxblu
+          ./build/voxblu --headless-smoke
+          STAGE="dist/voxblu-${GITHUB_REF_NAME}-linux-x86_64"
+          mkdir -p "$STAGE"
+          cp build/voxblu "$STAGE/voxblu"
+          cp /usr/local/lib/libwgpu_native.so "$STAGE/libwgpu_native.so"
+          cp scripts/install.sh LICENSE THIRD-PARTY-NOTICES.md README.md "$STAGE/"
+          tar -C dist -czf "dist/voxblu-${GITHUB_REF_NAME}-linux-x86_64.tar.gz" "voxblu-${GITHUB_REF_NAME}-linux-x86_64"
+          sha256sum "dist/voxblu-${GITHUB_REF_NAME}-linux-x86_64.tar.gz" > "dist/SHA256SUMS.txt"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/SHA256SUMS.txt

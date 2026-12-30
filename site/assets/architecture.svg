@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" width="1200" height="280" role="img" aria-label="VoxBlu architecture pipeline">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38D8FF"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="280" rx="20" fill="#070C17" stroke="#1E2D4A" stroke-width="1.5"/>
+  <text x="48" y="48" fill="#F1F5F9" font-family="ui-sans-serif, system-ui, sans-serif" font-size="22" font-weight="700">Single-Process Offline Dictation Pipeline</text>
+  <text x="48" y="72" fill="#8A9BB8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5">5 MB native Blood binary · zero cloud · zero wrapper servers · HTTPS downloads use system libcurl</text>
+
+  <!-- Boxes -->
+  <g transform="translate(48, 108)" font-family="ui-sans-serif, system-ui, sans-serif">
+    <rect width="176" height="106" rx="14" fill="#121928" stroke="#3B82F6" stroke-opacity="0.6" stroke-width="1.5"/>
+    <text x="88" y="34" text-anchor="middle" fill="#60A5FA" font-size="12" font-weight="700">1. TRIGGER</text>
+    <text x="88" y="60" text-anchor="middle" fill="#F8FAFC" font-size="14" font-weight="600">Hotkey / IPC</text>
+    <text x="88" y="82" text-anchor="middle" fill="#8A9BB8" font-family="ui-monospace, monospace" font-size="11">control.sock</text>
+
+    <line x1="176" y1="53" x2="212" y2="53" stroke="#38D8FF" stroke-width="2" marker-end="url(#arr)"/>
+
+    <g transform="translate(216, 0)">
+      <rect width="184" height="106" rx="14" fill="#121928" stroke="#223254" stroke-width="1.5"/>
+      <text x="92" y="34" text-anchor="middle" fill="#67E8F9" font-size="12" font-weight="700">2. CAPTURE</text>
+      <text x="92" y="60" text-anchor="middle" fill="#F8FAFC" font-size="14" font-weight="600">ALSA / PipeWire</text>
+      <text x="92" y="82" text-anchor="middle" fill="#8A9BB8" font-family="ui-monospace, monospace" font-size="11">16 kHz mono f32</text>
+    </g>
+
+    <line x1="400" y1="53" x2="436" y2="53" stroke="#38D8FF" stroke-width="2" marker-end="url(#arr)"/>
+
+    <g transform="translate(440, 0)">
+      <rect width="188" height="106" rx="14" fill="#121928" stroke="#223254" stroke-width="1.5"/>
+      <text x="94" y="34" text-anchor="middle" fill="#67E8F9" font-size="12" font-weight="700">3. LANG ID (AUTO)</text>
+      <text x="94" y="60" text-anchor="middle" fill="#F8FAFC" font-size="14" font-weight="600">TinyLID (4 MB)</text>
+      <text x="94" y="82" text-anchor="middle" fill="#8A9BB8" font-family="ui-monospace, monospace" font-size="11">buffer + replay</text>
+    </g>
+
+    <line x1="628" y1="53" x2="664" y2="53" stroke="#38D8FF" stroke-width="2" marker-end="url(#arr)"/>
+
+    <g transform="translate(668, 0)">
+      <rect width="204" height="106" rx="14" fill="#121928" stroke="#38D8FF" stroke-opacity="0.65" stroke-width="1.5"/>
+      <text x="102" y="34" text-anchor="middle" fill="#38D8FF" font-size="12" font-weight="700">4. TRANSCRIBE</text>
+      <text x="102" y="60" text-anchor="middle" fill="#F8FAFC" font-size="14" font-weight="600">TinyASR INT4</text>
+      <text x="102" y="82" text-anchor="middle" fill="#8A9BB8" font-family="ui-monospace, monospace" font-size="11">stream + beam=4</text>
+    </g>
+
+    <line x1="872" y1="53" x2="908" y2="53" stroke="#38D8FF" stroke-width="2" marker-end="url(#arr)"/>
+
+    <g transform="translate(912, 0)">
+      <rect width="192" height="48" rx="12" fill="#0F2A38" stroke="#38D8FF" stroke-opacity="0.5"/>
+      <text x="96" y="30" text-anchor="middle" fill="#67E8F9" font-size="13" font-weight="650">Layer-Shell HUD</text>
+      <rect y="58" width="192" height="48" rx="12" fill="#0E261C" stroke="#22C55E" stroke-opacity="0.5"/>
+      <text x="96" y="88" text-anchor="middle" fill="#86EFAC" font-size="13" font-weight="650">Smart Paste / Type</text>
+    </g>
+  </g>
+
+  <text x="48" y="250" fill="#64748B" font-family="ui-monospace, monospace" font-size="11.5">
+    libtinyasr.a (Apache-2.0) · silero_vad.onnx · tinypar.tpar · wgpu-native v29 · clipboard saved &amp; restored via wl-copy / wtype
+  </text>
+</svg>
