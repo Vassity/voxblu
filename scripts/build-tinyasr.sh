@@ -28,11 +28,13 @@ mkdir -p "$ROOT/build" "$OUT_DIR/include"
 
 if [[ ! -d "$SRC_DIR/.git" ]]; then
     rm -rf "$SRC_DIR"
-    git clone --no-checkout https://github.com/dkaraush/tinyasr.git "$SRC_DIR"
+    mkdir -p "$SRC_DIR"
+    git -C "$SRC_DIR" init -q
+    git -C "$SRC_DIR" remote add origin https://github.com/dkaraush/tinyasr.git
 fi
 
-git -C "$SRC_DIR" fetch --depth 1 origin "$PIN"
-git -C "$SRC_DIR" checkout --detach "$PIN"
+git -C "$SRC_DIR" fetch --depth 1 --filter=blob:none origin "$PIN" 2>/dev/null || git -C "$SRC_DIR" fetch --depth 1 origin "$PIN"
+git -C "$SRC_DIR" checkout -q --detach "$PIN"
 
 (cd "$SRC_DIR" && cargo build --release --features c-api)
 

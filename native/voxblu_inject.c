@@ -1,0 +1,340 @@
+#define _POSIX_C_SOURCE 200809L
+#include "voxblu_host.h"
+
+#include <ctype.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+static int str_contains_ci(const char *hay, const char *needle) {
+    if (!hay || !needle || !needle[0]) return 0;
+    size_t nlen = strlen(needle);
+    for (const char *p = hay; *p; p++) {
+        size_t i = 0;
+        while (i < nlen && p[i] && tolower((unsigned char)p[i]) == tolower((unsigned char)needle[i])) {
+            i++;
+        }
+        if (i == nlen) return 1;
+    }
+    return 0;
+}
+
+int voxblu_env_session_kind(char *out, size_t cap) {
+    if (!out || cap == 0) return -1;
+    const char *st = getenv("XDG_SESSION_TYPE");
+    const char *wd = getenv("WAYLAND_DISPLAY");
+    const char *desk = getenv("XDG_CURRENT_DESKTOP");
+    const char *res = "unknown";
+
+    if ((st && strcmp(st, "wayland") == 0) || (wd && wd[0])) {
+        if (str_contains_ci(desk, "hyprland") || str_contains_ci(desk, "sway") ||
+            str_contains_ci(desk, "wlroots") || str_contains_ci(desk, "river") ||
+            str_contains_ci(desk, "niri") || getenv("HYPRLAND_INSTANCE_SIGNATURE")) {
+            res = "wayland-wlroots";
+        } else if (str_contains_ci(desk, "kde") || str_contains_ci(desk, "plasma")) {
+            res = "wayland-kde";
+        } else if (str_contains_ci(desk, "gnome") || str_contains_ci(desk, "ubuntu")) {
+            res = "wayland-gnome";
+        } else {
+            res = "wayland-other";
+        }
+    } else if ((st && strcmp(st, "x11") == 0) || getenv("DISPLAY")) {
+        res = "x11";
+    }
+    int n = snprintf(out, cap, "%s", res);
+    return (n > 0 && (size_t)n < cap) ? 0 : -1;
+}
+
+int voxblu_env_has_tool(const char *name) {
+    if (!name || !name[0] || strchr(name, '/')) return 0;
+    const char *path = getenv("PATH");
+    if (!path || !path[0]) return 0;
+    char cand[1024];
+    const char *p = path;
+    while (*p) {
+        const char *colon = strchr(p, ':');
+        size_t dlen = colon ? (size_t)(colon - p) : strlen(p);
+        if (dlen > 0 && dlen + 1 + strlen(name) + 1 < sizeof(cand)) {
+            memcpy(cand, p, dlen);
+            cand[dlen] = '/';
+            strcpy(cand + dlen + 1, name);
+            if (access(cand, X_OK) == 0) return 1;
+        }
+        if (!colon) break;
+        p = colon + 1;
+    }
+    return 0;
+}
+
+static int run_argv_pipe_in(char *const argv[], const char *input) {
+    int pfd[2];
+    if (pipe(pfd) != 0) return -1;
+    pid_t pid = fork();
+    if (pid < 0) {
+        close(pfd[0]);
+        close(pfd[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        dup2(pfd[0], STDIN_FILENO);
+        close(pfd[0]);
+        close(pfd[1]);
+        int devnull = open("/dev/null", O_WRONLY);
+        if (devnull >= 0) {
+            dup2(devnull, STDOUT_FILENO);
+            dup2(devnull, STDERR_FILENO);
+            close(devnull);
+        }
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    close(pfd[0]);
+    if (input && input[0]) {
+        size_t left = strlen(input);
+        const char *cur = input;
+        while (left > 0) {
+            ssize_t w = write(pfd[1], cur, left);
+            if (w < 0) {
+                if (errno == EINTR) continue;
+                break;
+            }
+            cur += w;
+            left -= (size_t)w;
+        }
+    }
+    close(pfd[1]);
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : -1;
+}
+
+static int run_argv_pipe_out(char *const argv[], char *out, size_t cap) {
+    if (!out || cap == 0) return -1;
+    int pfd[2];
+    if (pipe(pfd) != 0) return -1;
+    pid_t pid = fork();
+    if (pid < 0) {
+        close(pfd[0]);
+        close(pfd[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        dup2(pfd[1], STDOUT_FILENO);
+        close(pfd[0]);
+        close(pfd[1]);
+        int devnull = open("/dev/null", O_WRONLY);
+        if (devnull >= 0) {
+            dup2(devnull, STDERR_FILENO);
+            close(devnull);
+        }
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    close(pfd[1]);
+    size_t pos = 0;
+    while (pos + 1 < cap) {
+        ssize_t r = read(pfd[0], out + pos, cap - 1 - pos);
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (r == 0) break;
+        pos += (size_t)r;
+    }
+    out[pos] = '\0';
+    close(pfd[0]);
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    if (!(WIFEXITED(status) && WEXITSTATUS(status) == 0)) return -1;
+    return (int)pos;
+}
+
+static int run_argv_quiet(char *const argv[]) {
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        int devnull = open("/dev/null", O_RDWR);
+        if (devnull >= 0) {
+            dup2(devnull, STDIN_FILENO);
+            dup2(devnull, STDOUT_FILENO);
+            dup2(devnull, STDERR_FILENO);
+            close(devnull);
+        }
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : -1;
+}
+
+static int is_wayland(void) {
+    char kind[64];
+    if (voxblu_env_session_kind(kind, sizeof(kind)) != 0) return 0;
+    return strncmp(kind, "wayland", 7) == 0;
+}
+
+int voxblu_clipboard_set(const char *text) {
+    if (!text) text = "";
+    if (is_wayland() && voxblu_env_has_tool("wl-copy")) {
+        char *argv[] = { "wl-copy", "--type", "text/plain;charset=utf-8", NULL };
+        return run_argv_pipe_in(argv, text);
+    }
+    if (voxblu_env_has_tool("xclip")) {
+        char *argv[] = { "xclip", "-selection", "clipboard", "-in", NULL };
+        return run_argv_pipe_in(argv, text);
+    }
+    if (voxblu_env_has_tool("xsel")) {
+        char *argv[] = { "xsel", "--clipboard", "--input", NULL };
+        return run_argv_pipe_in(argv, text);
+    }
+    return -1;
+}
+
+int voxblu_clipboard_get(char *out, size_t cap) {
+    if (!out || cap == 0) return -1;
+    out[0] = '\0';
+    if (is_wayland() && voxblu_env_has_tool("wl-paste")) {
+        char *argv[] = { "wl-paste", "--no-newline", "--type", "text", NULL };
+        return run_argv_pipe_out(argv, out, cap);
+    }
+    if (voxblu_env_has_tool("xclip")) {
+        char *argv[] = { "xclip", "-selection", "clipboard", "-out", NULL };
+        return run_argv_pipe_out(argv, out, cap);
+    }
+    if (voxblu_env_has_tool("xsel")) {
+        char *argv[] = { "xsel", "--clipboard", "--output", NULL };
+        return run_argv_pipe_out(argv, out, cap);
+    }
+    return -1;
+}
+
+static int send_paste_chord(int32_t mode) {
+    if (is_wayland()) {
+        if (voxblu_env_has_tool("wtype")) {
+            if (mode == 1) {
+                char *argv[] = { "wtype", "-M", "shift", "-k", "Insert", "-m", "shift", NULL };
+                return run_argv_quiet(argv);
+            } else {
+                char *argv[] = { "wtype", "-M", "ctrl", "-k", "v", "-m", "ctrl", NULL };
+                return run_argv_quiet(argv);
+            }
+        }
+        if (voxblu_env_has_tool("ydotool")) {
+            /* evdev keycodes: LCtrl=29, LShift=42, V=47, Insert=110 */
+            if (mode == 1) {
+                char *argv[] = { "ydotool", "key", "42:1", "110:1", "110:0", "42:0", NULL };
+                return run_argv_quiet(argv);
+            } else {
+                char *argv[] = { "ydotool", "key", "29:1", "47:1", "47:0", "29:0", NULL };
+                return run_argv_quiet(argv);
+            }
+        }
+        return -1;
+    }
+    if (voxblu_env_has_tool("xdotool")) {
+        if (mode == 1) {
+            char *argv[] = { "xdotool", "key", "--clearmodifiers", "Shift+Insert", NULL };
+            return run_argv_quiet(argv);
+        } else {
+            char *argv[] = { "xdotool", "key", "--clearmodifiers", "ctrl+v", NULL };
+            return run_argv_quiet(argv);
+        }
+    }
+    return -1;
+}
+
+int voxblu_output_text(const char *text,
+                       int32_t mode,
+                       int32_t paste_delay_ms,
+                       int32_t restore_clipboard,
+                       char *status_out,
+                       size_t status_cap) {
+    if (!text || !text[0]) {
+        if (status_out && status_cap) snprintf(status_out, status_cap, "No speech detected");
+        return 0;
+    }
+    if (paste_delay_ms < 0) paste_delay_ms = 0;
+    if (paste_delay_ms > 1000) paste_delay_ms = 1000;
+
+    if (mode == 2) {
+        /* Direct type mode without modifying clipboard */
+        if (is_wayland() && voxblu_env_has_tool("wtype")) {
+            char *argv[] = { "wtype", "--", (char *)text, NULL };
+            if (run_argv_quiet(argv) == 0) {
+                if (status_out && status_cap) snprintf(status_out, status_cap, "Typed");
+                return 0;
+            }
+        } else if (is_wayland() && voxblu_env_has_tool("ydotool")) {
+            char *argv[] = { "ydotool", "type", "--", (char *)text, NULL };
+            if (run_argv_quiet(argv) == 0) {
+                if (status_out && status_cap) snprintf(status_out, status_cap, "Typed");
+                return 0;
+            }
+        } else if (!is_wayland() && voxblu_env_has_tool("xdotool")) {
+            char *argv[] = { "xdotool", "type", "--clearmodifiers", "--delay", "1", "--", (char *)text, NULL };
+            if (run_argv_quiet(argv) == 0) {
+                if (status_out && status_cap) snprintf(status_out, status_cap, "Typed");
+                return 0;
+            }
+        }
+        /* Fall back to clipboard */
+        if (voxblu_clipboard_set(text) == 0) {
+            if (status_out && status_cap) {
+                snprintf(status_out, status_cap,
+                         is_wayland() ? "Copied (install wtype to auto-type)" : "Copied (install xdotool to auto-type)");
+            }
+            return 0;
+        }
+        if (status_out && status_cap) snprintf(status_out, status_cap, "No clipboard or typing tool found");
+        return -1;
+    }
+
+    char *saved = NULL;
+    int had_saved = 0;
+    if (mode != 3 && restore_clipboard) {
+        saved = (char *)malloc(65536);
+        if (saved) {
+            int n = voxblu_clipboard_get(saved, 65536);
+            if (n >= 0) had_saved = 1;
+        }
+    }
+
+    if (voxblu_clipboard_set(text) != 0) {
+        free(saved);
+        if (status_out && status_cap) {
+            snprintf(status_out, status_cap,
+                     is_wayland() ? "Install wl-clipboard to copy/paste" : "Install xclip to copy/paste");
+        }
+        return -1;
+    }
+
+    if (mode == 3) {
+        free(saved);
+        if (status_out && status_cap) snprintf(status_out, status_cap, "Copied");
+        return 0;
+    }
+
+    voxblu_sleep_ms((uint32_t)paste_delay_ms);
+    if (send_paste_chord(mode) == 0) {
+        if (restore_clipboard && had_saved && saved) {
+            voxblu_sleep_ms(180);
+            voxblu_clipboard_set(saved);
+        }
+        free(saved);
+        if (status_out && status_cap) snprintf(status_out, status_cap, "Pasted");
+        return 0;
+    }
+
+    free(saved);
+    if (status_out && status_cap) {
+        snprintf(status_out, status_cap,
+                 is_wayland() ? "Copied (install wtype to auto-paste)" : "Copied (install xdotool to auto-paste)");
+    }
+    return 0;
+}
