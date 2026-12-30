@@ -1,0 +1,924 @@
+/// VoxBlu entrypoint: single-process native Blood GPU app + Wayland layer-shell overlay + CLI.
+namespace voxblu
+
+priv enum RunMode {
+    Gui
+    Daemon
+    HeadlessSmoke
+}
+
+priv struct OverlayApp {
+    pub cfg: voxblu.config.Config
+    pub dict_state: voxblu.state.DictState
+    pub status_note: str
+    pub live_text: str
+    pub phase: f32
+    pub energy: f32
+    pub ring: Vec<f32>
+    pub preview_mode: bool
+}
+
+impl ui.App<u8> for voxblu.OverlayApp {
+    fn draw(app: voxblu.OverlayApp, mut v: ui.View<u8>) {
+        voxblu.ui.draw_overlay(
+            mut v,
+            app.cfg,
+            app.dict_state,
+            app.status_note,
+            app.live_text,
+            app.phase,
+            app.energy,
+            app.ring,
+            app.preview_mode,
+        )
+    }
+    fn on(mut _app: voxblu.OverlayApp, _msg: u8, mut _cmds: ui.Cmds<u8>) {}
+}
+
+priv struct DashApp {
+    pub model: voxblu.ui.DashboardModel
+    pub pending: Vec<voxblu.ui.Msg>
+}
+
+impl ui.App<voxblu.ui.Msg> for voxblu.DashApp {
+    fn draw(app: voxblu.DashApp, mut v: ui.View<voxblu.ui.Msg>) {
+        voxblu.ui.draw_dashboard(app.model, mut v)
+    }
+    fn on(mut app: voxblu.DashApp, msg: voxblu.ui.Msg, mut _cmds: ui.Cmds<voxblu.ui.Msg>) {
+        app.pending.push(msg.clone())
+    }
+}
+
+priv struct Runtime {
+    pub cfg: voxblu.config.Config
+    pub asr: voxblu.engine.TinyAsrRuntime
+    pub tb: voxblu.state.TranscriptBuffer
+    pub dict_state: voxblu.state.DictState = .Idle
+    pub status_note: str = ""
+    pub status_banner: str = ""
+    pub rec_start_ms: i64 = 0i64
+    pub flash_until_ms: i64 = 0i64
+    pub preview_until_ms: i64 = 0i64
+    pub auto_buf: Vec<f32> = []
+    pub active_lang_resolved: str = "en"
+    pub next_hist_id: u64 = 1u64
+    pub history: Vec<voxblu.history.Entry> = []
+    pub phase: f32 = 0.0
+    pub last_tick_ms: i64 = 0i64
+    pub meter: voxblu.host.MeterRaw = voxblu.host.MeterRaw {}
+    pub wave_ring: Vec<f32> = []
+    pub dl_active_kind: str = ""
+    pub dl_label: str = ""
+    pub dl_state: i32 = 0
+    pub dl_pct: f32 = 0.0
+    pub dl_error: str = ""
+    pub dash_visible: bool = true
+    pub quit: bool = false
+    pub dirty_dash: bool = true
+}
+
+priv fn reload_active_model(mut rt: voxblu.Runtime) -> bool needs { voxblu.host.Host } {
+    let .Some(pack) = voxblu.models.find_pack(rt.cfg.active_pack) else {
+        rt.status_banner = "Unknown pack selected — pick one in Models."
+        return false
+    }
+    let tzf = voxblu.models.model_file_path(pack.local_file)
+    let vad = voxblu.models.vad_path()
+    let para = if rt.cfg.auto_paragraphs { voxblu.models.para_path() } else { "" }
+    let lid = voxblu.models.lid_path()
+    let ok = rt.asr.load_pack(pack.id, tzf, vad, para, lid, 4u32)
+    if ok {
+        if !voxblu.models.pack_has_lang(pack, rt.cfg.language) {
+            rt.cfg.language = voxblu.models.first_lang_of(pack)
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        rt.active_lang_resolved = rt.cfg.language.clone()
+    } else {
+        rt.status_banner = rt.asr.last_error.clone()
+    }
+    rt.dirty_dash = true
+    ok
+}
+
+priv fn begin_capture(mut rt: voxblu.Runtime) -> bool needs { voxblu.host.Host } {
+    if rt.asr.loaded_pack.is_empty() {
+        if !reload_active_model(mut rt) {
+            rt.dict_state = .Error
+            rt.status_note = "No model pack installed"
+            rt.flash_until_ms = voxblu.host.Host.now_ms() + 3000i64
+            voxblu.host.write_state("error")
+            rt.dirty_dash = true
+            return false
+        }
+    }
+    let (ok, err) = voxblu.host.start_audio(rt.cfg.mic_device)
+    if !ok {
+        rt.dict_state = .Error
+        rt.status_note = if err.is_empty() { "No microphone found" } else { err }
+        rt.status_banner = rt.status_note.clone()
+        rt.flash_until_ms = voxblu.host.Host.now_ms() + 3200i64
+        voxblu.host.write_state("error")
+        rt.dirty_dash = true
+        return false
+    }
+    rt.tb.clear()
+    rt.auto_buf.clear()
+    rt.rec_start_ms = voxblu.host.Host.now_ms()
+    rt.preview_until_ms = 0i64
+    rt.status_note = ""
+    let ctx_terms = voxblu.state.format_context_terms(rt.cfg.custom_terms)
+
+    if rt.cfg.auto_detect_lang && rt.asr.loaded_lid {
+        rt.dict_state = .Detecting
+        rt.status_note = "Detecting language..."
+        voxblu.host.write_state("listening")
+    } else {
+        let lang = if rt.cfg.language.is_empty() { "en" } else { rt.cfg.language.clone() }
+        if !rt.asr.begin_session(lang, rt.cfg.beam_width, rt.cfg.low_cpu, ctx_terms) {
+            voxblu.host.Host.audio_stop()
+            rt.dict_state = .Error
+            rt.status_note = rt.asr.last_error.clone()
+            rt.flash_until_ms = voxblu.host.Host.now_ms() + 3000i64
+            voxblu.host.write_state("error")
+            rt.dirty_dash = true
+            return false
+        }
+        rt.active_lang_resolved = lang
+        rt.dict_state = .Listening
+        voxblu.host.write_state("listening")
+    }
+    rt.dirty_dash = true
+    true
+}
+
+priv fn flush_audio_into_asr(mut rt: voxblu.Runtime) needs { voxblu.host.Host } {
+    if !(rt.dict_state is .Listening || rt.dict_state is .Detecting) { return }
+    let chunk: Vec<f32> = Vec.filled(8000u64, 0.0) // up to 0.5s per tick
+    let n = voxblu.host.Host.audio_read(mut chunk)
+    if n == 0u64 { return }
+    let samples = chunk[0..n]
+
+    if rt.dict_state is .Detecting {
+        let i: u64 = 0u64
+        while i < samples.len() {
+            rt.auto_buf.push(samples[i])
+            i += 1u64
+        }
+        // Once ~1.25s buffered, detect once and replay so no opening words are lost
+        if rt.auto_buf.len() >= 20000u64 {
+            let cands = rt.asr.languages_csv()
+            let picked = rt.asr.detect_language(rt.auto_buf, cands, rt.cfg.language)
+            let ctx_terms = voxblu.state.format_context_terms(rt.cfg.custom_terms)
+            if rt.asr.begin_session(picked, rt.cfg.beam_width, rt.cfg.low_cpu, ctx_terms) {
+                rt.active_lang_resolved = picked
+                let ev = rt.asr.push_audio(rt.auto_buf)
+                rt.tb.apply_json(ev)
+                rt.auto_buf.clear()
+                rt.dict_state = .Listening
+                rt.status_note = ""
+                rt.dirty_dash = true
+            } else {
+                voxblu.host.Host.audio_stop()
+                rt.dict_state = .Error
+                rt.status_note = rt.asr.last_error.clone()
+                rt.flash_until_ms = voxblu.host.Host.now_ms() + 3000i64
+                voxblu.host.write_state("error")
+            }
+        }
+    } else if rt.dict_state is .Listening {
+        let ev = rt.asr.push_audio(samples)
+        rt.tb.apply_json(ev)
+    }
+}
+
+priv fn finish_capture(mut rt: voxblu.Runtime) needs { voxblu.host.Host } {
+    flush_audio_into_asr(mut rt)
+    voxblu.host.Host.audio_stop()
+    rt.dict_state = .Polishing
+    rt.status_note = "Polishing..."
+    voxblu.host.write_state("polishing")
+
+    // If user stopped before Auto-detect hit 1.25s, resolve immediately & replay buffered audio
+    if !rt.asr.session_open && !rt.auto_buf.is_empty() {
+        let cands = rt.asr.languages_csv()
+        let picked = rt.asr.detect_language(rt.auto_buf, cands, rt.cfg.language)
+        let ctx_terms = voxblu.state.format_context_terms(rt.cfg.custom_terms)
+        if rt.asr.begin_session(picked, rt.cfg.beam_width, rt.cfg.low_cpu, ctx_terms) {
+            rt.active_lang_resolved = picked
+            let ev0 = rt.asr.push_audio(rt.auto_buf)
+            rt.tb.apply_json(ev0)
+        }
+        rt.auto_buf.clear()
+    }
+
+    let fin_json = rt.asr.finish_session()
+    rt.tb.apply_json(fin_json)
+
+    let dur = voxblu.host.Host.now_ms() - rt.rec_start_ms
+    let final_txt = voxblu.state.finalize_text(rt.tb.final_text(), rt.cfg.replacements, rt.cfg.trailing_space)
+    if final_txt.is_empty() {
+        rt.dict_state = .Idle
+        rt.status_note = "No speech detected"
+        rt.flash_until_ms = voxblu.host.Host.now_ms() + 1200i64
+        voxblu.host.write_state("idle")
+        rt.dirty_dash = true
+        return
+    }
+
+    let (ok, note) = voxblu.host.output_text(
+        final_txt,
+        voxblu.config.output_mode_int(rt.cfg.output_mode),
+        rt.cfg.paste_delay_ms,
+        rt.cfg.restore_clipboard,
+    )
+    rt.status_note = note.clone()
+    rt.status_banner = "${note}: ${final_txt.trim()}"
+    rt.dict_state = if ok { .Pasted } else { .Error }
+    rt.flash_until_ms = voxblu.host.Host.now_ms() + (if ok { 1100i64 } else { 3000i64 })
+    voxblu.host.write_state(if ok { "idle" } else { "error" })
+
+    let entry = voxblu.history.Entry {
+        id: rt.next_hist_id
+        timestamp_ms: voxblu.host.Host.now_ms()
+        duration_ms: dur
+        language: rt.active_lang_resolved.clone()
+        model_id: rt.cfg.active_pack.clone()
+        output_mode: voxblu.config.output_mode_id(rt.cfg.output_mode)
+        text: final_txt.trim().clone()
+    }
+    rt.next_hist_id += 1u64
+    let _ = voxblu.history.append_history(rt.cfg.save_history, entry.clone())
+    if rt.cfg.save_history {
+        rt.history.push(move entry)
+    }
+    rt.dirty_dash = true
+}
+
+priv fn sync_dashboard_model(mut dm: voxblu.ui.DashboardModel, rt: voxblu.Runtime, overlay_layer: bool) needs { voxblu.host.Host } {
+    dm.cfg = rt.cfg.clone()
+    dm.dict_state = rt.dict_state
+    dm.status_banner = rt.status_banner.clone()
+    dm.active_lang_resolved = rt.active_lang_resolved.clone()
+    dm.live_text = rt.tb.display_text()
+    dm.phase = rt.phase
+    dm.meter_peak = rt.meter.peak
+    dm.meter_rms = rt.meter.rms
+    dm.meter_dbfs = rt.meter.peak_dbfs
+    dm.wave_ring = rt.wave_ring.clone()
+    dm.history = rt.history.clone()
+    dm.dl_state = rt.dl_state
+    dm.dl_label = rt.dl_label.clone()
+    dm.dl_pct = rt.dl_pct
+    dm.dl_error = rt.dl_error.clone()
+    dm.model_loaded = !rt.asr.loaded_pack.is_empty()
+    dm.vad_installed = voxblu.models.is_installed(voxblu.models.VAD_FILE)
+    dm.lid_installed = voxblu.models.is_installed(voxblu.models.LID_FILE)
+    dm.para_installed = voxblu.models.is_installed(voxblu.models.PARA_FILE)
+    dm.overlay_layer_active = overlay_layer
+    let flags: Vec<bool> = []
+    for p in voxblu.models.curated_packs() {
+        flags.push(voxblu.models.is_installed(p.local_file))
+    }
+    dm.installed_flags = flags
+}
+
+priv fn refresh_env(mut dm: voxblu.ui.DashboardModel) needs { voxblu.host.Host } {
+    dm.mics = voxblu.host.list_mics()
+    dm.session_kind = voxblu.host.session_kind()
+    dm.has_wl_copy = voxblu.host.has_tool("wl-copy")
+    dm.has_wtype = voxblu.host.has_tool("wtype")
+    dm.has_ydotool = voxblu.host.has_tool("ydotool")
+    dm.has_xclip = voxblu.host.has_tool("xclip")
+    dm.has_xdotool = voxblu.host.has_tool("xdotool")
+}
+
+priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, move msg: voxblu.ui.Msg) -> bool needs { voxblu.host.Host } {
+    let reopen_overlay = false
+    match move msg {
+        .SelectTab(t) => dm.tab = t
+        .ToggleDictation => {
+            match voxblu.state.plan_trigger(rt.dict_state, .Toggle) {
+                .BeginCapture => { let _ = begin_capture(mut rt) }
+                .FinishCapture => finish_capture(mut rt)
+                .None => ()
+            }
+        }
+        .PreviewOverlay => {
+            rt.preview_until_ms = voxblu.host.Host.now_ms() + 4000i64
+            rt.status_note = "Preview"
+        }
+        .RefreshEnv => refresh_env(mut dm)
+        .DownloadPack(ix) => {
+            let packs = voxblu.models.curated_packs()
+            if ix < packs.len() {
+                let p = packs[ix].clone()
+                if !voxblu.models.is_installed(voxblu.models.VAD_FILE) {
+                    let _ = voxblu.models.begin_download_file(voxblu.models.VAD_URL, voxblu.models.VAD_FILE)
+                    rt.dl_active_kind = "vad"
+                    rt.dl_label = "Silero VAD (required first)"
+                } else {
+                    let _ = voxblu.models.begin_download_file(voxblu.models.pack_url(p), p.local_file)
+                    rt.dl_active_kind = p.id.clone()
+                    rt.dl_label = p.title.clone()
+                }
+                rt.dl_state = 1
+                rt.dl_pct = 0.0
+                rt.dl_error = ""
+            }
+        }
+        .DownloadCompanion(kind) => {
+            if kind == 0u64 {
+                let _ = voxblu.models.begin_download_file(voxblu.models.VAD_URL, voxblu.models.VAD_FILE)
+                rt.dl_active_kind = "vad"
+                rt.dl_label = "Silero VAD"
+            } else if kind == 1u64 {
+                let _ = voxblu.models.begin_download_file(voxblu.models.LID_URL, voxblu.models.LID_FILE)
+                rt.dl_active_kind = "lid"
+                rt.dl_label = "TinyLID"
+            } else {
+                let _ = voxblu.models.begin_download_file(voxblu.models.PARA_URL, voxblu.models.PARA_FILE)
+                rt.dl_active_kind = "para"
+                rt.dl_label = "TinyPar"
+            }
+            rt.dl_state = 1
+            rt.dl_pct = 0.0
+            rt.dl_error = ""
+        }
+        .CancelDownload => {
+            voxblu.host.Host.dl_cancel()
+            rt.status_banner = "Download cancelled"
+        }
+        .ActivatePack(ix) => {
+            let packs = voxblu.models.curated_packs()
+            if ix < packs.len() {
+                rt.cfg.active_pack = packs[ix].id.clone()
+                rt.cfg.language = voxblu.models.first_lang_of(packs[ix])
+                let _ = voxblu.config.save_config(rt.cfg)
+                let _ = reload_active_model(mut rt)
+            }
+        }
+        .DeletePack(ix) => {
+            let packs = voxblu.models.curated_packs()
+            if ix < packs.len() {
+                let p = packs[ix].clone()
+                if p.id == rt.asr.loaded_pack { rt.asr.close() }
+                let _ = voxblu.models.delete_model_file(p.local_file)
+                rt.status_banner = "Deleted ${p.id}"
+            }
+        }
+        .SelectLanguage(ix) => {
+            if voxblu.models.find_pack(rt.cfg.active_pack) is .Some(p) {
+                let ls = p.langs_csv.split(",")
+                if ix < ls.len() {
+                    rt.cfg.language = ls[ix].trim().clone()
+                    rt.cfg.auto_detect_lang = false
+                    let _ = voxblu.config.save_config(rt.cfg)
+                }
+            }
+        }
+        .ToggleAutoDetect => {
+            rt.cfg.auto_detect_lang = !rt.cfg.auto_detect_lang
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .ToggleAutoParagraphs => {
+            rt.cfg.auto_paragraphs = !rt.cfg.auto_paragraphs
+            let _ = voxblu.config.save_config(rt.cfg)
+            if !rt.asr.loaded_pack.is_empty() { let _ = reload_active_model(mut rt) }
+        }
+        .SelectPreset(ix) => {
+            let presets: [voxblu.config.OverlayPreset; 5] = [.WaveformPill, .FlowingStrands, .LivingDots, .PulseOrb, .RadialHud]
+            if ix < 5u64 {
+                rt.cfg.overlay_preset = presets[ix]
+                let _ = voxblu.config.save_config(rt.cfg)
+                reopen_overlay = true
+            }
+        }
+        .SelectPosition(ix) => {
+            let ps: [voxblu.config.OverlayPosition; 5] = [.BottomCenter, .TopCenter, .BottomLeft, .BottomRight, .TopRight]
+            if ix < 5u64 {
+                rt.cfg.overlay_position = ps[ix]
+                let _ = voxblu.config.save_config(rt.cfg)
+                reopen_overlay = true
+            }
+        }
+        .SelectSize(ix) => {
+            let ss: [voxblu.config.OverlaySize; 3] = [.Compact, .Standard, .Wide]
+            if ix < 3u64 {
+                rt.cfg.overlay_size = ss[ix]
+                let _ = voxblu.config.save_config(rt.cfg)
+                reopen_overlay = true
+            }
+        }
+        .SelectAccent(ix) => {
+            let ac: [voxblu.config.AccentTheme; 5] = [.ElectricBlue, .CyanPulse, .BloodCoral, .Aurora, .Mono]
+            if ix < 5u64 {
+                rt.cfg.accent_theme = ac[ix]
+                let _ = voxblu.config.save_config(rt.cfg)
+            }
+        }
+        .ToggleLiveCaption => {
+            rt.cfg.show_live_caption = !rt.cfg.show_live_caption
+            let _ = voxblu.config.save_config(rt.cfg)
+            reopen_overlay = true
+        }
+        .CycleOpacity => {
+            let next: f32 = if rt.cfg.overlay_opacity >= 0.96 { 0.72 } else if rt.cfg.overlay_opacity >= 0.88 { 0.98 } else if rt.cfg.overlay_opacity >= 0.80 { 0.92 } else { 0.82 }
+            rt.cfg.overlay_opacity = next
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .SelectOutputMode(ix) => {
+            let oms: [voxblu.config.OutputMode; 4] = [.SmartPaste, .TerminalPaste, .DirectType, .CopyOnly]
+            if ix < 4u64 {
+                rt.cfg.output_mode = oms[ix]
+                let _ = voxblu.config.save_config(rt.cfg)
+            }
+        }
+        .SelectTriggerMode(ix) => {
+            rt.cfg.trigger_mode = if ix == 1u64 { .PushToTalk } else { .Toggle }
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .CyclePasteDelay => {
+            rt.cfg.paste_delay_ms = if rt.cfg.paste_delay_ms < 30 { 30 } else if rt.cfg.paste_delay_ms < 60 { 60 } else if rt.cfg.paste_delay_ms < 120 { 120 } else { 10 }
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .ToggleRestoreClipboard => {
+            rt.cfg.restore_clipboard = !rt.cfg.restore_clipboard
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .ToggleTrailingSpace => {
+            rt.cfg.trailing_space = !rt.cfg.trailing_space
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .CycleMaxDuration => {
+            rt.cfg.max_duration_secs = if rt.cfg.max_duration_secs < 60u32 { 60u32 } else if rt.cfg.max_duration_secs < 120u32 { 120u32 } else if rt.cfg.max_duration_secs < 300u32 { 300u32 } else { 30u32 }
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .CopySnippet(ix) => {
+            let s = match ix {
+                0u64 => "bind = SUPER, H, exec, voxblu toggle --launch"
+                1u64 => "bindsym $$mod+h exec voxblu toggle --launch"
+                2u64 => "bind = , F9, exec, voxblu start\nbindr = , F9, exec, voxblu stop"
+                _ => "https://github.com/Vassity/voxblu"
+            }
+            if voxblu.host.copy_clipboard(s) {
+                rt.status_banner = "Copied snippet to clipboard"
+            }
+        }
+        .HistorySearch(ch) => { let _ = dm.history_query.apply_change(ch) }
+        .CopyHistory(id) => {
+            for e in rt.history {
+                if e.id == id {
+                    let _ = voxblu.host.copy_clipboard(e.text)
+                    rt.status_banner = "Copied transcript"
+                    break
+                }
+            }
+        }
+        .DeleteHistory(id) => {
+            rt.history = voxblu.history.delete_entry(rt.history, id)
+            let _ = voxblu.history.save_history(rt.history)
+        }
+        .ClearHistory => {
+            rt.history = []
+            let _ = voxblu.history.save_history(rt.history)
+            rt.status_banner = "Cleared transcript history"
+        }
+        .ToggleSaveHistory => {
+            rt.cfg.save_history = !rt.cfg.save_history
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .EditTerms(ch) => {
+            let _ = dm.terms_field.apply_change(ch)
+            rt.cfg.custom_terms = dm.terms_field.value.clone()
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .EditReplacements(ch) => {
+            let _ = dm.repl_field.apply_change(ch)
+            rt.cfg.replacements = dm.repl_field.value.clone()
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .SelectMic(ix) => {
+            if ix < dm.mics.len() {
+                rt.cfg.mic_device = dm.mics[ix].clone()
+                let _ = voxblu.config.save_config(rt.cfg)
+            }
+        }
+        .SelectBeam(ix) => {
+            rt.cfg.beam_width = if ix == 0u64 { 1u32 } else { 4u32 }
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .ToggleLowCpu => {
+            rt.cfg.low_cpu = !rt.cfg.low_cpu
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .ToggleCloseToBg => {
+            rt.cfg.close_to_background = !rt.cfg.close_to_background
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .ToggleTheme => {
+            rt.cfg.app_theme = if rt.cfg.app_theme is .Dark { .Light } else { .Dark }
+            let _ = voxblu.config.save_config(rt.cfg)
+            reopen_overlay = true
+        }
+        .ResetConfig => {
+            rt.cfg = voxblu.config.Config.default_config()
+            let _ = voxblu.config.save_config(rt.cfg)
+            dm.terms_field = ui.TextField {}
+            dm.repl_field = ui.TextField {}
+            reopen_overlay = true
+            rt.status_banner = "Reset configuration to defaults"
+        }
+    }
+    rt.dirty_dash = true
+    reopen_overlay
+}
+
+priv fn run_headless_smoke() -> u8 needs { std.sys.Stdio } {
+    let cfg = voxblu.config.Config.default_config()
+    let pal = voxblu.ui.palette(cfg.app_theme, cfg.accent_theme, cfg.overlay_opacity)
+
+    // Render Dashboard once headlessly
+    let dm = voxblu.ui.DashboardModel { cfg: cfg.clone() }
+    dm.mics.push("default")
+    let dash_app = voxblu.DashApp { model: dm, pending: [] }
+    let dash_win = ui.Window.headless(.Dark)
+    let dash_sc = ui.Scene.open<voxblu.ui.Msg>(256u64, 960.0, 660.0)
+    let _ = dash_sc.step_outline(dash_app, mut dash_win, ui.OutlineText {})
+    dash_sc.close()
+
+    // Render all 5 overlay presets headlessly
+    let presets: [voxblu.config.OverlayPreset; 5] = [.WaveformPill, .FlowingStrands, .LivingDots, .PulseOrb, .RadialHud]
+    let i: u64 = 0u64
+    while i < 5u64 {
+        let c = cfg.clone()
+        c.overlay_preset = presets[i]
+        let ov_app = voxblu.OverlayApp {
+            cfg: c.clone()
+            dict_state: .Listening
+            status_note: "Listening"
+            live_text: "Hello from VoxBlu"
+            phase: 1.4
+            energy: 0.72
+            ring: [0.1, 0.35, 0.65, 0.4, 0.8, 0.25]
+            preview_mode: true
+        }
+        let sp = voxblu.ui.overlay_spec(c)
+        let ov_win = ui.Window.headless(.Dark)
+        let ov_sc = ui.Scene.open<u8>(128u64, sp.width, sp.height)
+        let _ = ov_sc.step_outline(ov_app, mut ov_win, ui.OutlineText {})
+        ov_sc.close()
+        i += 1u64
+    }
+    let _ = pal
+    std.sys.Stdio.eprintln("voxblu headless smoke: OK (dashboard + 5 overlay presets rendered)")
+    0u8
+}
+
+priv fn run_cli_transcribe(wav_path: str, lang_opt: str) -> u8 needs { voxblu.host.Host, std.sys.Stdio } {
+    let cfg = voxblu.config.load_config()
+    let asr = voxblu.engine.TinyAsrRuntime.new()
+    defer asr.close()
+    let .Some(pack) = voxblu.models.find_pack(cfg.active_pack) else {
+        std.sys.Stdio.eprintln("error: unknown active_pack '${cfg.active_pack}'")
+        return 1u8
+    }
+    let tzf = voxblu.models.model_file_path(pack.local_file)
+    let vad = voxblu.models.vad_path()
+    let para = if cfg.auto_paragraphs { voxblu.models.para_path() } else { "" }
+    let lid = voxblu.models.lid_path()
+    if !asr.load_pack(pack.id, tzf, vad, para, lid, 4u32) {
+        std.sys.Stdio.eprintln("error: ${asr.last_error}")
+        return 1u8
+    }
+    let lang = if !lang_opt.is_empty() { lang_opt } else if cfg.auto_detect_lang { "auto" } else { cfg.language }
+    match asr.transcribe_wav(wav_path, lang, cfg.beam_width) {
+        .Ok((used, text)) => {
+            std.sys.Stdio.eprintln("[${used}] ${text}")
+            0u8
+        }
+        .Err(e) => {
+            std.sys.Stdio.eprintln("error: ${e}")
+            1u8
+        }
+    }
+}
+
+priv fn print_help() needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("VoxBlu v1.0.0 — offline speech-to-text powered by TinyASR & Blood\n\nUsage:\n  voxblu                     Open Dashboard (or focus running instance)\n  voxblu daemon              Start headless in background for hotkeys\n  voxblu show                Show Dashboard on running instance\n  voxblu toggle [--launch]   Toggle dictation recording\n  voxblu start               Start recording (push-to-talk press)\n  voxblu stop                Stop recording & paste (push-to-talk release)\n  voxblu status              Print current state\n  voxblu quit                Stop running instance cleanly\n  voxblu transcribe <wav>    Transcribe a WAV file offline [--lang xx]\n  voxblu --headless-smoke    Verify dashboard & overlay render headlessly")
+}
+
+priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowHost, ui.WaylandHost, std.sys.Stdio } {
+    let srv_fd = voxblu.host.Host.ipc_listen()
+    if srv_fd == -2 {
+        // Another instance is already running
+        if mode is .Gui {
+            let _ = voxblu.host.send_ipc("show", 1500)
+        }
+        return 0u8
+    }
+    if srv_fd < 0 {
+        std.sys.Stdio.eprintln("warning: IPC socket unavailable; hotkeys disabled")
+    }
+    defer if srv_fd >= 0 { voxblu.host.Host.ipc_cleanup(srv_fd) }
+
+    let cfg = voxblu.config.load_config()
+    let hist = voxblu.history.load_history()
+    let max_id: u64 = 0u64
+    for e in hist {
+        if e.id > max_id { max_id = e.id }
+    }
+
+    let rt = voxblu.Runtime {
+        cfg: cfg.clone()
+        asr: voxblu.engine.TinyAsrRuntime.new()
+        tb: voxblu.state.TranscriptBuffer.new()
+        next_hist_id: max_id + 1u64
+        history: hist
+        last_tick_ms: voxblu.host.Host.now_ms()
+        dash_visible: mode is .Gui
+    }
+    defer {
+        voxblu.host.Host.audio_stop()
+        rt.asr.close()
+        voxblu.host.write_state("idle")
+    }
+    let _ = reload_active_model(mut rt)
+    voxblu.host.write_state("idle")
+
+    let dm = voxblu.ui.DashboardModel {
+        cfg: cfg.clone()
+        terms_field: ui.TextField { value: cfg.custom_terms.clone() }
+        repl_field: ui.TextField { value: cfg.replacements.clone() }
+    }
+    refresh_env(mut dm)
+    sync_dashboard_model(mut dm, rt, false)
+
+    let dash_app = voxblu.DashApp { model: dm, pending: [] }
+    let dash_win = ui.Window.open(
+        960.0,
+        660.0,
+        "VoxBlu",
+        voxblu.ui.ui_theme(rt.cfg.app_theme),
+        ui.SurfaceMode.Standard { start_hidden: !(mode is .Gui), min_w_pt: 780.0, min_h_pt: 520.0 },
+    )
+    let dash_sc = ui.Scene.open<voxblu.ui.Msg>(512u64, 960.0, 660.0)
+    defer {
+        dash_sc.close()
+        if dash_win.is_open() { dash_win.close() }
+    }
+
+    let ov_win = voxblu.ui.open_overlay_window(rt.cfg)
+    let ov_layer = ov_win.uses_layer_shell()
+    let ov_sp = voxblu.ui.overlay_spec(rt.cfg)
+    let ov_sc = ui.Scene.open<u8>(192u64, ov_sp.width, ov_sp.height)
+    let ov_visible = false
+    defer {
+        ov_sc.close()
+        if ov_win.is_open() { ov_win.close() }
+    }
+
+    while !rt.quit {
+        let now = voxblu.host.Host.now_ms()
+        let dt_ms = std.num.clamp(now - rt.last_tick_ms, 1i64, 100i64)
+        rt.last_tick_ms = now
+        rt.phase += dt_ms.to_f64().to_f32() / 1000.0
+
+        // 1. Poll Unix IPC socket for hotkey CLI commands
+        if srv_fd >= 0 {
+            let cbuf: Vec<u8> = Vec.filled(256u64, 0u8)
+            let cfd: i32 = -1
+            while voxblu.host.Host.ipc_poll_cmd(srv_fd, mut cbuf, mut cfd) == 1 {
+                let cmd = voxblu.host.cbuf_to_str(cbuf).trim()
+                match cmd {
+                    "toggle" => {
+                        match voxblu.state.plan_trigger(rt.dict_state, .Toggle) {
+                            .BeginCapture => { let _ = begin_capture(mut rt) }
+                            .FinishCapture => finish_capture(mut rt)
+                            .None => ()
+                        }
+                        voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
+                    }
+                    "start" => {
+                        if voxblu.state.plan_trigger(rt.dict_state, .Start) is .BeginCapture {
+                            let _ = begin_capture(mut rt)
+                        }
+                        voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
+                    }
+                    "stop" => {
+                        if voxblu.state.plan_trigger(rt.dict_state, .Stop) is .FinishCapture {
+                            finish_capture(mut rt)
+                        }
+                        voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
+                    }
+                    "status" => voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
+                    "show" => {
+                        rt.dash_visible = true
+                        if dash_win.is_open() { dash_win.set_visible(true) }
+                        rt.dirty_dash = true
+                        voxblu.host.reply_ipc(cfd, "shown")
+                    }
+                    "quit" => {
+                        rt.quit = true
+                        voxblu.host.reply_ipc(cfd, "bye")
+                    }
+                    _ => voxblu.host.reply_ipc(cfd, "unknown")
+                }
+            }
+        }
+
+        // 2. Capture & stream audio chunks + max-duration safety cap
+        if rt.dict_state is .Listening || rt.dict_state is .Detecting {
+            flush_audio_into_asr(mut rt)
+            voxblu.host.Host.audio_get_meter(mut rt.meter)
+            let wbuf: Vec<f32> = Vec.filled(96u64, 0.0)
+            let wn = voxblu.host.Host.audio_get_wave_ring(mut wbuf)
+            rt.wave_ring = wbuf[0..wn].to_vec()
+            if now - rt.rec_start_ms > rt.cfg.max_duration_secs.to_i64() * 1000i64 {
+                finish_capture(mut rt)
+            }
+        }
+
+        // 3. Expire flash / preview timers
+        if (rt.dict_state is .Pasted || rt.dict_state is .Error) && rt.flash_until_ms > 0i64 && now >= rt.flash_until_ms {
+            rt.dict_state = .Idle
+            rt.status_note = ""
+            rt.flash_until_ms = 0i64
+            rt.dirty_dash = true
+        }
+        if rt.dict_state is .Idle && rt.flash_until_ms > 0i64 && now >= rt.flash_until_ms {
+            rt.status_note = ""
+            rt.flash_until_ms = 0i64
+        }
+        if rt.preview_until_ms > 0i64 && now >= rt.preview_until_ms {
+            rt.preview_until_ms = 0i64
+            rt.status_note = ""
+        }
+
+        // 4. Poll background HTTPS model download
+        if rt.dl_state == 1 || rt.dl_state == 2 {
+            let snap = voxblu.models.poll_download()
+            rt.dl_state = snap.state
+            rt.dl_pct = voxblu.models.download_pct(snap)
+            rt.dl_error = snap.error
+            rt.dirty_dash = true
+            if snap.state == 3 {
+                rt.status_banner = "Downloaded ${rt.dl_label}"
+                rt.dl_state = 0
+                if rt.dl_active_kind != "vad" && rt.dl_active_kind != "lid" && rt.dl_active_kind != "para" {
+                    rt.cfg.active_pack = rt.dl_active_kind.clone()
+                    let _ = voxblu.config.save_config(rt.cfg)
+                }
+                let _ = reload_active_model(mut rt)
+            }
+        }
+
+        // 5. Poll Dashboard events & process messages
+        let need_reopen_ov = false
+        if rt.dash_visible && dash_win.is_open() {
+            let ev_buf: [ui.engine.HostEvent; 32] = [ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 }; 32]
+            let cnt = dash_win.poll_window(12u64, mut ev_buf, mut dash_sc, ui.OutlineText {})
+            let ei: u64 = 0u64
+            while ei < cnt {
+                let ev = ev_buf[ei]
+                if ev.kind == ui.engine.EV_QUIT {
+                    if rt.cfg.close_to_background {
+                        rt.dash_visible = false
+                        dash_win.set_visible(false)
+                    } else {
+                        rt.quit = true
+                    }
+                } else {
+                    let _ = ui.engine.route_event_step(mut dash_win, ev, mut dash_sc, mut dash_app)
+                    rt.dirty_dash = true
+                }
+                ei += 1u64
+            }
+            if !dash_app.pending.is_empty() {
+                let msgs = dash_app.pending.clone()
+                dash_app.pending.clear()
+                for msg in move msgs {
+                    if handle_msg(mut rt, mut dash_app.model, move msg) {
+                        need_reopen_ov = true
+                    }
+                }
+            }
+        } else {
+            voxblu.host.Host.sleep_ms(if rt.dict_state is .Idle && rt.preview_until_ms == 0i64 { 40u32 } else { 16u32 })
+        }
+
+        if need_reopen_ov {
+            ov_sc.close()
+            if ov_win.is_open() { ov_win.close() }
+            ov_win = voxblu.ui.open_overlay_window(rt.cfg)
+            ov_layer = ov_win.uses_layer_shell()
+            ov_sp = voxblu.ui.overlay_spec(rt.cfg)
+            ov_sc = ui.Scene.open<u8>(192u64, ov_sp.width, ov_sp.height)
+            ov_visible = false
+            rt.dirty_dash = true
+        }
+
+        // 6. Drive Overlay visibility & live frame rendering
+        let want_ov = !(rt.dict_state is .Idle) || rt.preview_until_ms > 0i64 || rt.flash_until_ms > 0i64
+        if want_ov != ov_visible && ov_win.is_open() {
+            ov_win.set_visible(want_ov)
+            ov_visible = want_ov
+        }
+        if want_ov && ov_win.is_open() {
+            let pv = rt.preview_until_ms > 0i64 && rt.dict_state is .Idle
+            let ov_st = if pv { voxblu.state.DictState.Listening } else { rt.dict_state }
+            let ov_e = if pv { voxblu.ui.synth_voice(rt.phase, 0.0) } else { rt.meter.peak }
+            let ov_app = voxblu.OverlayApp {
+                cfg: rt.cfg.clone()
+                dict_state: ov_st
+                status_note: rt.status_note.clone()
+                live_text: if pv { "VoxBlu live streaming preview..." } else { rt.tb.display_text() }
+                phase: rt.phase
+                energy: ov_e
+                ring: rt.wave_ring.clone()
+                preview_mode: pv
+            }
+            ov_sc.invalidate()
+            let _ = ov_sc.step_host(ov_app, mut ov_win)
+        }
+
+        // 7. Render Dashboard frame when visible & animating/dirty
+        let animating = rt.dash_visible && (dash_app.model.tab is .Home || dash_app.model.tab is .Overlay || rt.dl_state > 0 || !(rt.dict_state is .Idle))
+        if rt.dash_visible && dash_win.is_open() && (rt.dirty_dash || animating) {
+            sync_dashboard_model(mut dash_app.model, rt, ov_layer)
+            dash_sc.invalidate()
+            let _ = dash_sc.step_host(dash_app, mut dash_win)
+            rt.dirty_dash = false
+        }
+    }
+    0u8
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    provide { voxblu.host.Host, ui.WindowHost, ui.WaylandHost } {
+        let args = std.os.args()
+        if args.is_empty() {
+            return run_app(.Gui)
+        }
+        let cmd = args[0].clone()
+        match cmd {
+            "daemon" => run_app(.Daemon)
+            "show" => {
+                match voxblu.host.send_ipc("show", 1500) {
+                    .Some(_) => 0u8
+                    .None => run_app(.Gui)
+                }
+            }
+            "toggle" => {
+                let launch = args.len() > 1u64 && args[1] == "--launch"
+                match voxblu.host.send_ipc("toggle", 2500) {
+                    .Some(r) => {
+                        std.sys.Stdio.eprintln(r)
+                        0u8
+                    }
+                    .None => {
+                        if launch {
+                            let _ = voxblu.host.Host.ipc_cleanup(-1)
+                            run_app(.Daemon)
+                        } else {
+                            std.sys.Stdio.eprintln("VoxBlu is not running. Start it with `voxblu` or `voxblu daemon` (or pass `--launch`).")
+                            1u8
+                        }
+                    }
+                }
+            }
+            "start" | "stop" | "status" | "quit" => {
+                match voxblu.host.send_ipc(cmd, 2500) {
+                    .Some(r) => {
+                        std.sys.Stdio.eprintln(r)
+                        0u8
+                    }
+                    .None => {
+                        std.sys.Stdio.eprintln("VoxBlu is not running.")
+                        1u8
+                    }
+                }
+            }
+            "transcribe" => {
+                if args.len() < 2u64 {
+                    std.sys.Stdio.eprintln("usage: voxblu transcribe <file.wav> [--lang xx]")
+                    return 2u8
+                }
+                let lang_opt = ""
+                if args.len() >= 4u64 && args[2] == "--lang" {
+                    lang_opt = args[3].clone()
+                }
+                run_cli_transcribe(args[1].clone(), lang_opt)
+            }
+            "--headless-smoke" => run_headless_smoke()
+            "--help" | "-h" | "help" => {
+                print_help()
+                0u8
+            }
+            _ => {
+                std.sys.Stdio.eprintln("Unknown command: ${cmd}")
+                print_help()
+                2u8
+            }
+        }
+    }
+}

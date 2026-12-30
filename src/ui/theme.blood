@@ -1,0 +1,87 @@
+/// VoxBlu design tokens: clean dark/light surfaces and 5 switchable overlay accent palettes.
+namespace voxblu.ui
+
+@derive(Copy)
+pub struct Palette {
+    pub bg: ui.Color
+    pub sidebar: ui.Color
+    pub card: ui.Color
+    pub card_alt: ui.Color
+    pub border: ui.Color
+    pub text: ui.Color
+    pub muted: ui.Color
+    pub accent: ui.Color
+    pub accent2: ui.Color
+    pub ok: ui.Color
+    pub warn: ui.Color
+    pub err: ui.Color
+    pub overlay_bg: ui.Color
+    pub overlay_border: ui.Color
+}
+
+pub fn accent_pair(a: voxblu.config.AccentTheme) -> (ui.Color, ui.Color) {
+    match a {
+        .ElectricBlue => (ui.Color.from_rgb(0x3B82F6u32, 1.0), ui.Color.from_rgb(0x38D8FFu32, 1.0))
+        .CyanPulse => (ui.Color.from_rgb(0x06B6D4u32, 1.0), ui.Color.from_rgb(0x67E8F9u32, 1.0))
+        .BloodCoral => (ui.Color.from_rgb(0xFF4D5Au32, 1.0), ui.Color.from_rgb(0xFF9E80u32, 1.0))
+        .Aurora => (ui.Color.from_rgb(0x6366F1u32, 1.0), ui.Color.from_rgb(0x2DD4BFu32, 1.0))
+        .Mono => (ui.Color.from_rgb(0xE2E8F0u32, 1.0), ui.Color.from_rgb(0x94A3B8u32, 1.0))
+    }
+}
+
+pub fn palette(app_theme: voxblu.config.AppTheme, accent: voxblu.config.AccentTheme, opacity: f32) -> voxblu.ui.Palette {
+    let (a1, a2) = accent_pair(accent)
+    let op = std.num.clamp(opacity, 0.4, 1.0)
+    match app_theme {
+        .Light => Palette {
+            bg: ui.Color.from_rgb(0xF5F7FBu32, 1.0)
+            sidebar: ui.Color.from_rgb(0xECEFF5u32, 1.0)
+            card: ui.Color.from_rgb(0xFFFFFFu32, 1.0)
+            card_alt: ui.Color.from_rgb(0xF1F5F9u32, 1.0)
+            border: ui.Color.from_rgb(0xD8E0ECu32, 1.0)
+            text: ui.Color.from_rgb(0x0F172Au32, 1.0)
+            muted: ui.Color.from_rgb(0x5B6779u32, 1.0)
+            accent: a1
+            accent2: a2
+            ok: ui.Color.from_rgb(0x16A34Au32, 1.0)
+            warn: ui.Color.from_rgb(0xD97706u32, 1.0)
+            err: ui.Color.from_rgb(0xDC2626u32, 1.0)
+            overlay_bg: ui.Color.from_rgb(0x0A101Cu32, op)
+            overlay_border: a1.with_alpha(0.38)
+        }
+        .Dark => Palette {
+            bg: ui.Color.from_rgb(0x090D16u32, 1.0)
+            sidebar: ui.Color.from_rgb(0x0D1321u32, 1.0)
+            card: ui.Color.from_rgb(0x121928u32, 1.0)
+            card_alt: ui.Color.from_rgb(0x182135u32, 1.0)
+            border: ui.Color.from_rgb(0x23304Au32, 1.0)
+            text: ui.Color.from_rgb(0xF1F5F9u32, 1.0)
+            muted: ui.Color.from_rgb(0x8A9BB8u32, 1.0)
+            accent: a1
+            accent2: a2
+            ok: ui.Color.from_rgb(0x22C55Eu32, 1.0)
+            warn: ui.Color.from_rgb(0xF59E0Bu32, 1.0)
+            err: ui.Color.from_rgb(0xF43F5Eu32, 1.0)
+            overlay_bg: ui.Color.from_rgb(0x090E1Au32, op)
+            overlay_border: a1.with_alpha(0.35)
+        }
+    }
+}
+
+pub fn ui_theme(t: voxblu.config.AppTheme) -> ui.tokens.Theme {
+    match t {
+        .Light => .Light
+        .Dark => .Dark
+    }
+}
+
+pub fn state_accent(p: voxblu.ui.Palette, st: voxblu.state.DictState) -> (ui.Color, ui.Color) {
+    match st {
+        .Idle => (p.muted, p.border)
+        .Detecting => (p.accent2, p.accent)
+        .Listening => (p.accent, p.accent2)
+        .Polishing => (ui.Color.from_rgb(0xA78BFAu32, 1.0), p.accent2)
+        .Pasted => (p.ok, p.accent2)
+        .Error => (p.err, p.warn)
+    }
+}

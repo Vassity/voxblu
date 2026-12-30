@@ -1,0 +1,340 @@
+/// Unified GPU vector renderer for VoxBlu's 5 upgraded Voxtype-inspired animations.
+/// Shared verbatim between the Wayland layer-shell overlay and Dashboard mini-previews.
+namespace voxblu.ui
+
+priv const TAU: f32 = 6.2831853
+priv const PI: f32 = 3.1415927
+
+/// Perceptual decibel curve (-52 dBFS room floor -> -6 dBFS full height), matching syllable dynamics.
+pub fn perceptual_db(linear: f32) -> f32 {
+    if linear <= 0.0001 { return 0.0 }
+    let db = 20.0 * (std.f64.ln(linear.to_f64()).to_f32() / 2.3025851)
+    std.num.clamp((db + 52.0) / 46.0, 0.0, 1.0)
+}
+
+/// Generates a natural multi-syllable synthetic voice level [0..1] for previews.
+pub fn synth_voice(phase: f32, offset: f32) -> f32 {
+    let t = phase - offset
+    let syll = 0.5 + 0.5 * std.f32.sin(t * 7.2)
+    let word = 0.5 + 0.5 * std.f32.sin(t * 2.1 + 0.8)
+    let burst = std.num.max(0.0, std.f32.sin(t * 0.95) + 0.25)
+    std.num.clamp((0.12 + 0.88 * syll * syll) * (0.35 + 0.65 * word) * std.num.clamp(burst, 0.08, 1.0), 0.04, 0.98)
+}
+
+priv fn ring_sample(ring: [f32], index: u64, count: u64, phase: f32, preview: bool) -> f32 {
+    if preview {
+        let t = index.to_f32() / std.num.max(1.0, (count - 1u64).to_f32())
+        return synth_voice(phase, (1.0 - t) * 2.2)
+    }
+    if ring.is_empty() {
+        return 0.04 + 0.03 * (0.5 + 0.5 * std.f32.sin(phase * 2.4 + index.to_f32() * 0.18))
+    }
+    let rlen = ring.len()
+    let start = (index * rlen) / std.num.max(1u64, count)
+    let end = std.num.min(rlen, std.num.max(start + 1u64, ((index + 1u64) * rlen) / std.num.max(1u64, count)))
+    let loudest: f32 = 0.0
+    let i = start
+    while i < end {
+        if ring[i] > loudest { loudest = ring[i] }
+        i += 1u64
+    }
+    perceptual_db(loudest)
+}
+
+priv fn stroke_st(color: ui.Color, width: f32) -> ui.canvas.StrokeStyle {
+    ui.canvas.StrokeStyle { width, ink: color, caps: 1u32 }
+}
+
+/// Renders one frame of the selected preset into a `ui.canvas.Ctx`.
+pub fn paint_preset(
+    mut c: ui.canvas.Ctx,
+    preset: voxblu.config.OverlayPreset,
+    w: f32,
+    h: f32,
+    phase: f32,
+    energy: f32,
+    ring: [f32],
+    state: voxblu.state.DictState,
+    pal: voxblu.ui.Palette,
+    preview: bool,
+) {
+    let (c1, c2) = state_accent(pal, state)
+    let working = state is .Polishing
+    let pasted = state is .Pasted
+    let live = state is .Listening || state is .Detecting || preview
+    let e = if live { std.num.clamp(energy, 0.05, 1.0) } else if working { 0.36 } else if pasted { 0.25 } else { 0.06 }
+
+    match preset {
+        .WaveformPill => paint_waveform(mut c, w, h, phase, e, ring, c1, c2, working, pasted, preview)
+        .FlowingStrands => paint_strands(mut c, w, h, phase, e, c1, c2, working, pasted)
+        .LivingDots => paint_dots(mut c, w, h, phase, e, ring, c1, c2, working, pasted, preview)
+        .PulseOrb => paint_orb(mut c, w, h, phase, e, c1, c2, working, pasted)
+        .RadialHud => paint_radial(mut c, w, h, phase, e, ring, c1, c2, working, pasted, preview)
+    }
+}
+
+/// 1. Upgraded Voxtype `compact` — smooth mirrored dB envelope with 3-tap spatial smoothing & baseline glow.
+priv fn paint_waveform(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    phase: f32,
+    e: f32,
+    ring: [f32],
+    c1: ui.Color,
+    c2: ui.Color,
+    working: bool,
+    pasted: bool,
+    preview: bool,
+) {
+    let pad_x: f32 = std.num.min(18.0, w * 0.06)
+    let span = std.num.max(20.0, w - pad_x * 2.0)
+    let cy = h * 0.5
+    let max_amp = std.num.max(4.0, h * 0.41)
+    let cols: u64 = 44u64
+    let step = span / (cols - 1u64).to_f32()
+    // Subtle center baseline
+    c.line(ui.canvas.Pt.new(pad_x, cy), ui.canvas.Pt.new(pad_x + span, cy), stroke_st(c1.with_alpha(0.18), 1.0))
+    let i: u64 = 0u64
+    while i < cols {
+        let t = i.to_f32() / (cols - 1u64).to_f32()
+        let taper = std.num.min(1.0, std.num.min(t * 7.0, (1.0 - t) * 7.0))
+        let raw = if working {
+            let ripple = 0.5 + 0.5 * std.f32.sin(phase * 3.8 - t * PI * 3.5)
+            0.14 + 0.40 * ripple * ripple
+        } else if pasted {
+            0.16 + 0.08 * std.f32.sin(t * PI)
+        } else {
+            let prev = if i > 0u64 { ring_sample(ring, i - 1u64, cols, phase, preview) } else { 0.0 }
+            let cur = ring_sample(ring, i, cols, phase, preview)
+            let nxt = if i + 1u64 < cols { ring_sample(ring, i + 1u64, cols, phase, preview) } else { 0.0 }
+            prev * 0.25 + cur * 0.5 + nxt * 0.25
+        }
+        let amp = std.num.max(1.8, (raw * 0.85 + e * 0.15) * taper * max_amp)
+        let x = pad_x + i.to_f32() * step
+        let tint = ui.Color.mix_srgb(c1, c2, 0.5 + 0.5 * std.f32.sin(t * PI))
+        let bw = std.num.max(2.0, step * 0.46)
+        // Soft halo stroke + crisp core bar (stays well below 256 strokes: 2*44 = 88)
+        c.line(ui.canvas.Pt.new(x, cy - amp - 1.0), ui.canvas.Pt.new(x, cy + amp + 1.0), stroke_st(tint.with_alpha(0.22), bw + 3.0))
+        c.line(ui.canvas.Pt.new(x, cy - amp), ui.canvas.Pt.new(x, cy + amp), stroke_st(tint.with_alpha(0.95), bw))
+        i += 1u64
+    }
+}
+
+/// 2. Upgraded Voxtype `capsule` (default) — 3 harmonic silk ribbons with glow + edge taper.
+priv fn paint_strands(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    phase: f32,
+    e: f32,
+    c1: ui.Color,
+    c2: ui.Color,
+    working: bool,
+    pasted: bool,
+) {
+    let pad_x: f32 = std.num.min(18.0, w * 0.06)
+    let span = std.num.max(24.0, w - pad_x * 2.0)
+    let cy = h * 0.5
+    let max_amp = std.num.max(5.0, h * 0.40)
+    let segs: u64 = 24u64
+    let speed_mul: f32 = if working { 1.7 } else if pasted { 0.7 } else { 1.0 }
+    let root_amp = max_amp * std.f32.sqrt(std.num.clamp(e, 0.05, 1.0))
+
+    let freqs: [f32; 3] = [1.15, 1.65, 2.15]
+    let speeds: [f32; 3] = [2.8, -2.1, 3.4]
+    let weights: [f32; 3] = [1.0, 0.74, 0.50]
+    let widths: [f32; 3] = [3.0, 2.1, 1.5]
+    let colors: [ui.Color; 3] = [c1, c2, ui.Color.mix_srgb(c1, c2, 0.55).with_alpha(0.75)]
+
+    // Soft ambient glow behind main strand (24 segments)
+    let s: u64 = 0u64
+    while s < segs {
+        let t0 = s.to_f32() / segs.to_f32()
+        let t1 = (s + 1u64).to_f32() / segs.to_f32()
+        let w0 = std.f32.sin(PI * t0) * std.f32.sin(PI * t0)
+        let w1 = std.f32.sin(PI * t1) * std.f32.sin(PI * t1)
+        let ph = phase * speeds[0] * speed_mul
+        let y0 = cy + root_amp * w0 * std.f32.sin(TAU * freqs[0] * t0 + ph)
+        let y1 = cy + root_amp * w1 * std.f32.sin(TAU * freqs[0] * t1 + ph)
+        let p0 = ui.canvas.Pt.new(pad_x + t0 * span, y0)
+        let p1 = ui.canvas.Pt.new(pad_x + t1 * span, y1)
+        let fade = 0.14 * w0 + 0.08
+        c.line(p0, p1, stroke_st(c1.with_alpha(fade), 10.0))
+        s += 1u64
+    }
+
+    // Three silk strands (3 * 24 = 72 strokes; total = 96 strokes)
+    let k: u64 = 0u64
+    while k < 3u64 {
+        let ph = phase * speeds[k] * speed_mul
+        let amp = root_amp * weights[k]
+        let i: u64 = 0u64
+        while i < segs {
+            let t0 = i.to_f32() / segs.to_f32()
+            let t1 = (i + 1u64).to_f32() / segs.to_f32()
+            let w0 = std.f32.sin(PI * t0)
+            let w1 = std.f32.sin(PI * t1)
+            let e0 = w0 * w0
+            let e1 = w1 * w1
+            let y0 = cy + amp * e0 * (std.f32.sin(TAU * freqs[k] * t0 + ph) + 0.25 * std.f32.sin(TAU * freqs[k] * 1.6 * t0 - ph * 1.3)) / 1.25
+            let y1 = cy + amp * e1 * (std.f32.sin(TAU * freqs[k] * t1 + ph) + 0.25 * std.f32.sin(TAU * freqs[k] * 1.6 * t1 - ph * 1.3)) / 1.25
+            let p0 = ui.canvas.Pt.new(pad_x + t0 * span, y0)
+            let p1 = ui.canvas.Pt.new(pad_x + t1 * span, y1)
+            let edge_a = std.num.clamp(0.18 + 0.82 * std.f32.sin(PI * ((t0 + t1) * 0.5)), 0.12, 1.0)
+            let ink = colors[k].scale_alpha(edge_a)
+            c.line(p0, p1, stroke_st(ink, widths[k]))
+            i += 1u64
+        }
+        k += 1u64
+    }
+}
+
+/// 3. Upgraded Voxtype `aura`/`shell-dots` — 7 capsule dots with center-out ripple & polish wave.
+priv fn paint_dots(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    phase: f32,
+    e: f32,
+    ring: [f32],
+    c1: ui.Color,
+    c2: ui.Color,
+    working: bool,
+    pasted: bool,
+    preview: bool,
+) {
+    let count: u64 = 7u64
+    let center = (count - 1u64).to_f32() * 0.5
+    let dot_w = std.num.clamp(h * 0.17, 5.0, 12.0)
+    let gap = dot_w * 1.15
+    let total_w = (count - 1u64).to_f32() * (dot_w + gap)
+    let x0 = (w - total_w) * 0.5
+    let cy = h * 0.5
+    let max_half = std.num.max(dot_w * 0.5, h * 0.36)
+
+    let i: u64 = 0u64
+    while i < count {
+        let dist = std.f32.abs(i.to_f32() - center)
+        let lvl = if working {
+            let wv = std.num.max(0.0, std.f32.sin(phase * 5.2 - i.to_f32() * 0.72))
+            0.16 + 0.72 * wv * wv
+        } else if pasted {
+            0.22 + 0.12 * std.f32.sin(phase * 3.0 - dist * 0.4)
+        } else if preview {
+            synth_voice(phase, dist * 0.08)
+        } else if !ring.is_empty() {
+            let ridx = (dist.to_u64() * 6u64)
+            let pos = if ridx < ring.len() { ring.len() - 1u64 - ridx } else { 0u64 }
+            std.num.max(perceptual_db(ring[pos]) * (1.0 - dist * 0.08), 0.08 + 0.05 * (0.5 + 0.5 * std.f32.sin(phase * 2.4 - dist)))
+        } else {
+            std.num.clamp(e * (1.0 - dist * 0.12) + 0.08 * (0.5 + 0.5 * std.f32.sin(phase * 2.4 - dist * 0.85)), 0.08, 1.0)
+        }
+        let half = std.num.max(0.5, max_half * lvl)
+        let x = x0 + i.to_f32() * (dot_w + gap)
+        let mix_t = std.num.clamp(dist / center, 0.0, 1.0)
+        let col = ui.Color.mix_srgb(c1, c2, mix_t)
+        // Outer glow capsule + sharp inner capsule
+        c.line(ui.canvas.Pt.new(x, cy - half), ui.canvas.Pt.new(x, cy + half), stroke_st(col.with_alpha(0.24), dot_w + 6.0))
+        c.line(ui.canvas.Pt.new(x, cy - half), ui.canvas.Pt.new(x, cy + half), stroke_st(col.with_alpha(0.70 + 0.30 * lvl), dot_w))
+        i += 1u64
+    }
+}
+
+/// 4. Upgraded Voxtype `halo` — concentric energy rings + orbiting pulse + inner live ribbon.
+priv fn paint_orb(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    phase: f32,
+    e: f32,
+    c1: ui.Color,
+    c2: ui.Color,
+    working: bool,
+    pasted: bool,
+) {
+    let cx = w * 0.5
+    let cy = h * 0.5
+    let center = ui.canvas.Pt.new(cx, cy)
+    let base_r = std.num.min(w, h) * 0.30
+    let breath = 0.5 + 0.5 * std.f32.sin(phase * 2.5)
+    let r_outer = base_r + e * (base_r * 0.42) + breath * 2.5
+    let r_mid = base_r * 0.84 + e * (base_r * 0.25)
+
+    // Soft outer halo + main ring + secondary arc
+    c.ring(center, r_outer + 3.0, 0.0, TAU, 1.0, stroke_st(c1.with_alpha(0.18 + e * 0.14), 7.0))
+    c.ring(center, r_outer, 0.0, TAU, 1.0, stroke_st(c1.with_alpha(0.88), 2.4))
+    let spin_a = phase * (if working { 3.2 } else { 1.4 })
+    c.arc(center, r_mid, spin_a, spin_a + (if pasted { TAU } else { TAU * 0.58 }), stroke_st(c2.with_alpha(0.82), 2.0))
+
+    // Orbiting indicator dot
+    let ox = cx + std.f32.cos(spin_a) * r_outer
+    let oy = cy + std.f32.sin(spin_a) * r_outer
+    c.line(ui.canvas.Pt.new(ox - 0.1, oy), ui.canvas.Pt.new(ox + 0.1, oy), stroke_st(c2, 5.5))
+
+    // Inner flowing voice wave
+    let inner_w = base_r * 1.15
+    let segs: u64 = 16u64
+    let i: u64 = 0u64
+    while i < segs {
+        let t0 = i.to_f32() / segs.to_f32()
+        let t1 = (i + 1u64).to_f32() / segs.to_f32()
+        let env0 = std.f32.sin(PI * t0)
+        let env1 = std.f32.sin(PI * t1)
+        let amp = base_r * 0.48 * std.f32.sqrt(std.num.clamp(e, 0.06, 1.0))
+        let p0 = ui.canvas.Pt.new(cx - inner_w * 0.5 + t0 * inner_w, cy + amp * env0 * std.f32.sin(TAU * 1.5 * t0 + phase * 4.0))
+        let p1 = ui.canvas.Pt.new(cx - inner_w * 0.5 + t1 * inner_w, cy + amp * env1 * std.f32.sin(TAU * 1.5 * t1 + phase * 4.0))
+        c.line(p0, p1, stroke_st(c2.with_alpha(0.92), 2.0))
+        i += 1u64
+    }
+}
+
+/// 5. Upgraded Voxtype `aegis-hud` — futuristic reticle with rotating ticks & polar voice bars.
+priv fn paint_radial(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    phase: f32,
+    e: f32,
+    ring: [f32],
+    c1: ui.Color,
+    c2: ui.Color,
+    working: bool,
+    pasted: bool,
+    preview: bool,
+) {
+    let cx = w * 0.5
+    let cy = h * 0.5
+    let center = ui.canvas.Pt.new(cx, cy)
+    let r_base = std.num.min(w, h) * 0.30
+    let spin = phase * (if working { 1.6 } else { 0.45 })
+
+    // Reticle guide rings
+    c.ring(center, r_base * 1.28, 0.0, TAU, 1.0, stroke_st(c1.with_alpha(0.22), 1.0))
+    c.arc(center, r_base * 0.80, -spin * 1.8, -spin * 1.8 + TAU * 0.62, stroke_st(c2.with_alpha(0.65), 1.8))
+    c.arc(center, r_base * 0.80, -spin * 1.8 + PI * 1.35, -spin * 1.8 + PI * 1.82, stroke_st(c1.with_alpha(0.82), 1.8))
+
+    // 24 polar voice-reactive spoke bars
+    let spokes: u64 = 24u64
+    let i: u64 = 0u64
+    while i < spokes {
+        let ang = spin + (i.to_f32() / spokes.to_f32()) * TAU
+        let lvl = if working {
+            0.25 + 0.55 * (0.5 + 0.5 * std.f32.sin(phase * 5.0 - i.to_f32() * 0.52))
+        } else if pasted {
+            0.35
+        } else {
+            ring_sample(ring, i, spokes, phase, preview) * 0.85 + e * 0.15
+        }
+        let r0 = r_base * 0.90
+        let r1 = r0 + r_base * (0.14 + 0.42 * lvl)
+        let p0 = ui.canvas.Pt.new(cx + std.f32.cos(ang) * r0, cy + std.f32.sin(ang) * r0)
+        let p1 = ui.canvas.Pt.new(cx + std.f32.cos(ang) * r1, cy + std.f32.sin(ang) * r1)
+        let tint = if i % 4u64 == 0u64 { c2 } else { c1 }
+        c.line(p0, p1, stroke_st(tint.with_alpha(0.45 + 0.50 * lvl), 2.1))
+        i += 1u64
+    }
+
+    // Center core pulse dot
+    c.line(ui.canvas.Pt.new(cx - 0.1, cy), ui.canvas.Pt.new(cx + 0.1, cy), stroke_st(c2.with_alpha(0.95), 5.0 + e * 5.0))
+}
