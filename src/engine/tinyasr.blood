@@ -1,0 +1,188 @@
+/// Safe Blood wrapper around the C TinyASR / TinyLID handle bridge (`native/voxblu_asr.c`).
+namespace voxblu.engine
+
+pub struct TinyAsrRuntime {
+    pub handle: Option<voxblu.host.AsrPtr> = .None
+    pub loaded_pack: str = ""
+    pub loaded_lid: bool = false
+    pub loaded_para: bool = false
+    pub last_error: str = ""
+    pub session_open: bool = false
+    pub active_lang: str = ""
+}
+
+pub fn TinyAsrRuntime.new() -> voxblu.engine.TinyAsrRuntime {
+    voxblu.engine.TinyAsrRuntime {}
+}
+
+pub fn TinyAsrRuntime.ensure_handle(mut rt: voxblu.engine.TinyAsrRuntime) -> bool needs { voxblu.host.Host } {
+    if rt.handle is .Some(_) { return true }
+    let h = voxblu.host.Host.asr_new()
+    if h is .Some(_) {
+        rt.handle = h
+        true
+    } else {
+        rt.last_error = "Failed to allocate TinyASR runtime"
+        false
+    }
+}
+
+pub fn TinyAsrRuntime.close(mut rt: voxblu.engine.TinyAsrRuntime) needs { voxblu.host.Host } {
+    if rt.handle is .Some(h) {
+        voxblu.host.Host.asr_free(h)
+    }
+    rt.handle = .None
+    rt.loaded_pack = ""
+    rt.loaded_lid = false
+    rt.loaded_para = false
+    rt.session_open = false
+}
+
+pub fn TinyAsrRuntime.load_pack(
+    mut rt: voxblu.engine.TinyAsrRuntime,
+    pack_id: str,
+    tzf_path: str,
+    vad_path: str,
+    para_path: str,
+    lid_path: str,
+    threads: u32,
+) -> bool needs { voxblu.host.Host } {
+    if !rt.ensure_handle() { return false }
+    let .Some(h) = rt.handle else { return false }
+    if !voxblu.host.cstr_exists(tzf_path) {
+        rt.last_error = "Model file missing — download a TinyASR pack in Models"
+        return false
+    }
+    if !voxblu.host.cstr_exists(vad_path) {
+        rt.last_error = "Silero VAD missing — download it in Models"
+        return false
+    }
+    provide { std.mem.Arena } {
+        let .Ok(ct) = try { std.ffi.CStr.from_str(tzf_path)? } else { return false }
+        let .Ok(cv) = try { std.ffi.CStr.from_str(vad_path)? } else { return false }
+        let use_para = if !para_path.is_empty() && voxblu.host.cstr_exists(para_path) { para_path } else { "" }
+        let .Ok(cp) = try { std.ffi.CStr.from_str(use_para)? } else { return false }
+        let ebuf: Vec<u8> = Vec.filled(512u64, 0u8)
+        let rc = voxblu.host.Host.asr_load_model(h, ct, cv, cp, threads, mut ebuf)
+        if rc != 0 {
+            rt.last_error = voxblu.host.cbuf_to_str(ebuf)
+            return false
+        }
+        rt.loaded_pack = pack_id.clone()
+        rt.loaded_para = !use_para.is_empty()
+        if !lid_path.is_empty() && voxblu.host.cstr_exists(lid_path) {
+            if (try { std.ffi.CStr.from_str(lid_path)? }) is .Ok(cl) {
+                let lerr: Vec<u8> = Vec.filled(256u64, 0u8)
+                rt.loaded_lid = voxblu.host.Host.asr_load_lid(h, cl, mut lerr) == 0
+            }
+        }
+        rt.last_error = ""
+        true
+    }
+}
+
+pub fn TinyAsrRuntime.languages_csv(rt: voxblu.engine.TinyAsrRuntime) -> str needs { voxblu.host.Host } {
+    let .Some(h) = rt.handle else { return "" }
+    let buf: Vec<u8> = Vec.filled(512u64, 0u8)
+    let n = voxblu.host.Host.asr_langs(h, mut buf)
+    if n <= 0 { "" } else { voxblu.host.cbuf_to_str(buf[0..n.to_u64()]) }
+}
+
+pub fn TinyAsrRuntime.detect_language(
+    rt: voxblu.engine.TinyAsrRuntime,
+    pcm: [f32],
+    candidates_csv: str,
+    preferred_lang: str,
+) -> str needs { voxblu.host.Host } {
+    let .Some(h) = rt.handle else { return preferred_lang.clone() }
+    if !rt.loaded_lid || pcm.is_empty() {
+        return voxblu.state.resolve_auto_language(false, "", 0.0, candidates_csv, preferred_lang)
+    }
+    provide { std.mem.Arena } {
+        let .Ok(cc) = try { std.ffi.CStr.from_str(candidates_csv)? } else {
+            return voxblu.state.resolve_auto_language(false, "", 0.0, candidates_csv, preferred_lang)
+        }
+        let lbuf: Vec<u8> = Vec.filled(32u64, 0u8)
+        let prob: f32 = 0.0
+        let rc = voxblu.host.Host.asr_detect_lang(h, pcm, cc, mut lbuf, mut prob)
+        let det = voxblu.host.cbuf_to_str(lbuf)
+        voxblu.state.resolve_auto_language(rc == 1, det, prob, candidates_csv, preferred_lang)
+    }
+}
+
+pub fn TinyAsrRuntime.begin_session(
+    mut rt: voxblu.engine.TinyAsrRuntime,
+    lang: str,
+    beam: u32,
+    low_cpu: bool,
+    context_terms: str,
+) -> bool needs { voxblu.host.Host } {
+    let .Some(h) = rt.handle else {
+        rt.last_error = "TinyASR not initialized"
+        return false
+    }
+    provide { std.mem.Arena } {
+        let .Ok(cl) = try { std.ffi.CStr.from_str(lang)? } else { return false }
+        let .Ok(cx) = try { std.ffi.CStr.from_str(context_terms)? } else { return false }
+        let ebuf: Vec<u8> = Vec.filled(512u64, 0u8)
+        let rc = voxblu.host.Host.asr_session_begin(h, cl, beam, if low_cpu { 1 } else { 0 }, cx, mut ebuf)
+        if rc != 0 {
+            rt.last_error = voxblu.host.cbuf_to_str(ebuf)
+            return false
+        }
+        rt.session_open = true
+        rt.active_lang = lang.clone()
+        rt.last_error = ""
+        true
+    }
+}
+
+pub fn TinyAsrRuntime.push_audio(mut rt: voxblu.engine.TinyAsrRuntime, pcm: [f32]) -> str needs { voxblu.host.Host } {
+    if !rt.session_open || pcm.is_empty() { return "[]" }
+    let .Some(h) = rt.handle else { return "[]" }
+    let jbuf: Vec<u8> = Vec.filled(65536u64, 0u8)
+    let rc = voxblu.host.Host.asr_session_push(h, pcm, mut jbuf)
+    if rc != 0 { "[]" } else { voxblu.host.cbuf_to_str(jbuf) }
+}
+
+pub fn TinyAsrRuntime.finish_session(mut rt: voxblu.engine.TinyAsrRuntime) -> str needs { voxblu.host.Host } {
+    if !rt.session_open { return "[]" }
+    let .Some(h) = rt.handle else {
+        rt.session_open = false
+        return "[]"
+    }
+    let jbuf: Vec<u8> = Vec.filled(131072u64, 0u8)
+    let rc = voxblu.host.Host.asr_session_finish(h, mut jbuf)
+    rt.session_open = false
+    if rc != 0 { "[]" } else { voxblu.host.cbuf_to_str(jbuf) }
+}
+
+pub fn TinyAsrRuntime.cancel_session(mut rt: voxblu.engine.TinyAsrRuntime) needs { voxblu.host.Host } {
+    if rt.session_open {
+        if rt.handle is .Some(h) {
+            voxblu.host.Host.asr_session_end(h)
+        }
+        rt.session_open = false
+    }
+}
+
+pub fn TinyAsrRuntime.transcribe_wav(
+    rt: voxblu.engine.TinyAsrRuntime,
+    wav_path: str,
+    lang: str,
+    beam: u32,
+) -> Result<(str, str), str> needs { voxblu.host.Host } {
+    let .Some(h) = rt.handle else { return .Err("TinyASR not loaded") }
+    provide { std.mem.Arena } {
+        let .Ok(cw) = try { std.ffi.CStr.from_str(wav_path)? } else { return .Err("Invalid WAV path") }
+        let .Ok(cl) = try { std.ffi.CStr.from_str(lang)? } else { return .Err("Invalid language") }
+        let lbuf: Vec<u8> = Vec.filled(32u64, 0u8)
+        let tbuf: Vec<u8> = Vec.filled(131072u64, 0u8)
+        let ebuf: Vec<u8> = Vec.filled(512u64, 0u8)
+        let rc = voxblu.host.Host.asr_transcribe_wav(h, cw, cl, beam, mut lbuf, mut tbuf, mut ebuf)
+        if rc != 0 {
+            return .Err(voxblu.host.cbuf_to_str(ebuf))
+        }
+        .Ok((voxblu.host.cbuf_to_str(lbuf), voxblu.host.cbuf_to_str(tbuf)))
+    }
+}

@@ -1,0 +1,208 @@
+/// Verified catalog of TelegramMessenger/TinyASR packs + planned v1.1 GPU engines.
+namespace voxblu.models
+
+pub const HF_BASE: str = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models"
+
+pub const VAD_FILE: str = "silero_vad.onnx"
+pub const VAD_URL: str = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/silero_vad.onnx.gz"
+pub const VAD_SIZE_MB: str = "1.9 MB"
+
+pub const LID_FILE: str = "tinylid.bin"
+pub const LID_URL: str = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/tinylid.bin.gz"
+pub const LID_SIZE_MB: str = "3.9 MB"
+
+pub const PARA_FILE: str = "tinypar.tpar"
+pub const PARA_URL: str = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/tinypar.tpar.gz"
+pub const PARA_SIZE_MB: str = "0.7 MB"
+
+pub struct ModelPack {
+    pub id: str
+    pub title: str
+    pub langs_csv: str
+    pub local_file: str
+    pub gz_name: str
+    pub size_mb: str
+    pub summary: str
+}
+
+pub struct PlannedEngine {
+    pub id: str
+    pub title: str
+    pub size_hint: str
+    pub license: str
+    pub highlight: str
+}
+
+pub fn pack_url(p: voxblu.models.ModelPack) -> str {
+    "${HF_BASE}/${p.gz_name}"
+}
+
+pub fn curated_packs() -> Vec<voxblu.models.ModelPack> {
+    [
+        ModelPack {
+            id: "en-es-it-pt"
+            title: "English, Spanish, Italian, Portuguese"
+            langs_csv: "en,es,it,pt"
+            local_file: "en-es-it-pt.tzf"
+            gz_name: "en-es-it-pt.tzf.gz"
+            size_mb: "32.2 MB"
+            summary: "Recommended default · punctuation, caps & timestamps"
+        },
+        ModelPack {
+            id: "en-ru-uk"
+            title: "English, Russian, Ukrainian"
+            langs_csv: "en,ru,uk"
+            local_file: "en-ru-uk.tzf"
+            gz_name: "en-ru-uk.tzf.gz"
+            size_mb: "33.4 MB"
+            summary: "High-accuracy Slavic + English pack"
+        },
+        ModelPack {
+            id: "fr-de"
+            title: "French & German"
+            langs_csv: "fr,de"
+            local_file: "fr-de.tzf"
+            gz_name: "fr-de.tzf.gz"
+            size_mb: "32.3 MB"
+            summary: "Western European bilingual pack"
+        },
+        ModelPack {
+            id: "nl-sv-no-da-is-af"
+            title: "Dutch, Swedish, Norwegian, Danish, Icelandic, Afrikaans"
+            langs_csv: "nl,sv,no,da,is,af"
+            local_file: "nl-sv-no-da-is-af.tzf"
+            gz_name: "nl-sv-no-da-is-af.tzf.gz"
+            size_mb: "38.3 MB"
+            summary: "Nordic & Dutch family pack"
+        },
+        ModelPack {
+            id: "pl-cs-sk"
+            title: "Polish, Czech, Slovak"
+            langs_csv: "pl,cs,sk"
+            local_file: "pl-cs-sk.tzf"
+            gz_name: "pl-cs-sk.tzf.gz"
+            size_mb: "31.8 MB"
+            summary: "Central European pack"
+        },
+        ModelPack {
+            id: "ja"
+            title: "Japanese"
+            langs_csv: "ja"
+            local_file: "ja.tzf"
+            gz_name: "ja.tzf.gz"
+            size_mb: "38.8 MB"
+            summary: "Kanji + Kana output"
+        },
+        ModelPack {
+            id: "ko"
+            title: "Korean"
+            langs_csv: "ko"
+            local_file: "ko.tzf"
+            gz_name: "ko.tzf.gz"
+            size_mb: "37.8 MB"
+            summary: "Dedicated Korean INT4 model"
+        },
+        ModelPack {
+            id: "zh"
+            title: "Chinese (Mandarin)"
+            langs_csv: "zh"
+            local_file: "zh.tzf"
+            gz_name: "zh.tzf.gz"
+            size_mb: "37.2 MB"
+            summary: "Simplified/Traditional CJK punctuation"
+        },
+        ModelPack {
+            id: "ar"
+            title: "Arabic"
+            langs_csv: "ar"
+            local_file: "ar.tzf"
+            gz_name: "ar.tzf.gz"
+            size_mb: "31.3 MB"
+            summary: "Dedicated Arabic INT4 model"
+        },
+        ModelPack {
+            id: "hi-mr-ur"
+            title: "Hindi, Marathi, Urdu"
+            langs_csv: "hi,mr,ur"
+            local_file: "hi-mr-ur.tzf"
+            gz_name: "hi-mr-ur.tzf.gz"
+            size_mb: "31.8 MB"
+            summary: "South Asian trio pack"
+        },
+        ModelPack {
+            id: "tr-az"
+            title: "Turkish & Azerbaijani"
+            langs_csv: "tr,az"
+            local_file: "tr-az.tzf"
+            gz_name: "tr-az.tzf.gz"
+            size_mb: "31.3 MB"
+            summary: "Turkic bilingual pack"
+        },
+        ModelPack {
+            id: "id-ms"
+            title: "Indonesian & Malay"
+            langs_csv: "id,ms"
+            local_file: "id-ms.tzf"
+            gz_name: "id-ms.tzf.gz"
+            size_mb: "31.3 MB"
+            summary: "Southeast Asian bilingual pack"
+        },
+        ModelPack {
+            id: "vi"
+            title: "Vietnamese"
+            langs_csv: "vi"
+            local_file: "vi.tzf"
+            gz_name: "vi.tzf.gz"
+            size_mb: "36.8 MB"
+            summary: "Dedicated Vietnamese model"
+        },
+    ]
+}
+
+pub fn find_pack(id: str) -> Option<voxblu.models.ModelPack> {
+    let packs = curated_packs()
+    for p in move packs {
+        if p.id == id { return .Some(move p) }
+    }
+    .None
+}
+
+pub fn planned_v1_1_engines() -> Vec<voxblu.models.PlannedEngine> {
+    [
+        PlannedEngine {
+            id: "qwen3-asr-1.7b"
+            title: "Qwen3-ASR 1.7B"
+            size_hint: "~1.2 GB (GGUF)"
+            license: "Apache 2.0"
+            highlight: "Top open-weight accuracy · 52 languages & dialects · GPU optional"
+        },
+        PlannedEngine {
+            id: "whisper-large-v3-turbo"
+            title: "Whisper Large v3 Turbo"
+            size_hint: "~574 MB–1.6 GB"
+            license: "MIT"
+            highlight: "Noisy rooms & broad multilingual fallback via Vulkan / CUDA"
+        },
+        PlannedEngine {
+            id: "parakeet-tdt-0.6b-v3"
+            title: "Parakeet TDT 0.6B v3"
+            size_hint: "~650 MB (ONNX)"
+            license: "CC-BY 4.0"
+            highlight: "Fast 25 European languages pack with high throughput"
+        },
+    ]
+}
+
+pub fn first_lang_of(pack: voxblu.models.ModelPack) -> str {
+    let parts = pack.langs_csv.split(",")
+    if parts.len() > 0u64 { parts[0].trim() } else { "en" }
+}
+
+pub fn pack_has_lang(pack: voxblu.models.ModelPack, lang: str) -> bool {
+    let target = lang.trim()
+    let parts = pack.langs_csv.split(",")
+    for p in parts {
+        if p.trim() == target { return true }
+    }
+    false
+}

@@ -1,0 +1,46 @@
+/// Pluggable STT engine metadata interface (TinyASR live in v1.0; heavier GPU engines planned v1.1).
+namespace voxblu.engine
+
+@derive(Copy, Eq, Show)
+pub enum EngineKind {
+    TinyAsr
+    Qwen3AsrPlanned
+    WhisperTurboPlanned
+    ParakeetV3Planned
+}
+
+pub struct EngineInfo {
+    pub kind: voxblu.engine.EngineKind
+    pub name: str
+    pub status_label: str
+    pub available: bool
+}
+
+pub fn all_engines() -> Vec<voxblu.engine.EngineInfo> {
+    [
+        EngineInfo {
+            kind: .TinyAsr
+            name: "TinyASR (Telegram INT4 Zipformer)"
+            status_label: "Built in · Active"
+            available: true
+        },
+        EngineInfo {
+            kind: .Qwen3AsrPlanned
+            name: "Qwen3-ASR 1.7B"
+            status_label: "Planned (v1.1)"
+            available: false
+        },
+        EngineInfo {
+            kind: .WhisperTurboPlanned
+            name: "Whisper Large v3 Turbo"
+            status_label: "Planned (v1.1)"
+            available: false
+        },
+        EngineInfo {
+            kind: .ParakeetV3Planned
+            name: "Parakeet TDT 0.6B v3"
+            status_label: "Planned (v1.1)"
+            available: false
+        },
+    ]
+}

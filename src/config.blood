@@ -1,0 +1,377 @@
+/// User configuration for VoxBlu, serialized cleanly as TOML.
+namespace voxblu.config
+
+@derive(Copy, Eq, Show)
+pub enum OverlayPreset {
+    WaveformPill
+    FlowingStrands
+    LivingDots
+    PulseOrb
+    RadialHud
+}
+
+@derive(Copy, Eq, Show)
+pub enum OverlayPosition {
+    BottomCenter
+    TopCenter
+    BottomLeft
+    BottomRight
+    TopRight
+}
+
+@derive(Copy, Eq, Show)
+pub enum OverlaySize {
+    Compact
+    Standard
+    Wide
+}
+
+@derive(Copy, Eq, Show)
+pub enum AccentTheme {
+    ElectricBlue
+    CyanPulse
+    BloodCoral
+    Aurora
+    Mono
+}
+
+@derive(Copy, Eq, Show)
+pub enum OutputMode {
+    SmartPaste
+    TerminalPaste
+    DirectType
+    CopyOnly
+}
+
+@derive(Copy, Eq, Show)
+pub enum TriggerMode {
+    Toggle
+    PushToTalk
+}
+
+@derive(Copy, Eq, Show)
+pub enum AppTheme {
+    Dark
+    Light
+}
+
+pub struct Config {
+    pub active_pack: str = "en-es-it-pt"
+    pub language: str = "en"
+    pub auto_paragraphs: bool = true
+    pub auto_detect_lang: bool = false
+    pub mic_device: str = "default"
+    pub beam_width: u32 = 4u32
+    pub low_cpu: bool = false
+    pub max_duration_secs: u32 = 120u32
+    pub trigger_mode: voxblu.config.TriggerMode = .Toggle
+    pub output_mode: voxblu.config.OutputMode = .SmartPaste
+    pub paste_delay_ms: i32 = 30
+    pub restore_clipboard: bool = true
+    pub trailing_space: bool = true
+    pub save_history: bool = true
+    pub close_to_background: bool = true
+    pub app_theme: voxblu.config.AppTheme = .Dark
+    pub overlay_preset: voxblu.config.OverlayPreset = .FlowingStrands
+    pub overlay_position: voxblu.config.OverlayPosition = .BottomCenter
+    pub overlay_size: voxblu.config.OverlaySize = .Standard
+    pub accent_theme: voxblu.config.AccentTheme = .ElectricBlue
+    pub show_live_caption: bool = true
+    pub overlay_opacity: f32 = 0.94
+    pub custom_terms: str = ""
+    pub replacements: str = ""
+}
+
+pub fn Config.default_config() -> voxblu.config.Config {
+    voxblu.config.Config {}
+}
+
+pub fn preset_id(p: voxblu.config.OverlayPreset) -> str {
+    match p {
+        .WaveformPill => "waveform-pill"
+        .FlowingStrands => "flowing-strands"
+        .LivingDots => "living-dots"
+        .PulseOrb => "pulse-orb"
+        .RadialHud => "radial-hud"
+    }
+}
+
+pub fn preset_label(p: voxblu.config.OverlayPreset) -> str {
+    match p {
+        .WaveformPill => "Waveform Pill"
+        .FlowingStrands => "Flowing Strands"
+        .LivingDots => "Living Dots"
+        .PulseOrb => "Pulse Orb"
+        .RadialHud => "Radial HUD"
+    }
+}
+
+pub fn parse_preset(s: str) -> voxblu.config.OverlayPreset {
+    match s.trim() {
+        "waveform-pill" => .WaveformPill
+        "flowing-strands" => .FlowingStrands
+        "living-dots" => .LivingDots
+        "pulse-orb" => .PulseOrb
+        "radial-hud" => .RadialHud
+        _ => .FlowingStrands
+    }
+}
+
+pub fn position_id(p: voxblu.config.OverlayPosition) -> str {
+    match p {
+        .BottomCenter => "bottom-center"
+        .TopCenter => "top-center"
+        .BottomLeft => "bottom-left"
+        .BottomRight => "bottom-right"
+        .TopRight => "top-right"
+    }
+}
+
+pub fn position_label(p: voxblu.config.OverlayPosition) -> str {
+    match p {
+        .BottomCenter => "Bottom-center"
+        .TopCenter => "Top-center"
+        .BottomLeft => "Bottom-left"
+        .BottomRight => "Bottom-right"
+        .TopRight => "Top-right"
+    }
+}
+
+pub fn parse_position(s: str) -> voxblu.config.OverlayPosition {
+    match s.trim() {
+        "top-center" => .TopCenter
+        "bottom-left" => .BottomLeft
+        "bottom-right" => .BottomRight
+        "top-right" => .TopRight
+        _ => .BottomCenter
+    }
+}
+
+pub fn size_id(s: voxblu.config.OverlaySize) -> str {
+    match s {
+        .Compact => "compact"
+        .Standard => "standard"
+        .Wide => "wide"
+    }
+}
+
+pub fn parse_size(s: str) -> voxblu.config.OverlaySize {
+    match s.trim() {
+        "compact" => .Compact
+        "wide" => .Wide
+        _ => .Standard
+    }
+}
+
+pub fn accent_id(a: voxblu.config.AccentTheme) -> str {
+    match a {
+        .ElectricBlue => "electric-blue"
+        .CyanPulse => "cyan-pulse"
+        .BloodCoral => "blood-coral"
+        .Aurora => "aurora"
+        .Mono => "mono"
+    }
+}
+
+pub fn accent_label(a: voxblu.config.AccentTheme) -> str {
+    match a {
+        .ElectricBlue => "Electric Blue"
+        .CyanPulse => "Cyan Pulse"
+        .BloodCoral => "Blood Coral"
+        .Aurora => "Aurora"
+        .Mono => "Mono"
+    }
+}
+
+pub fn parse_accent(s: str) -> voxblu.config.AccentTheme {
+    match s.trim() {
+        "cyan-pulse" => .CyanPulse
+        "blood-coral" => .BloodCoral
+        "aurora" => .Aurora
+        "mono" => .Mono
+        _ => .ElectricBlue
+    }
+}
+
+pub fn output_mode_int(m: voxblu.config.OutputMode) -> i32 {
+    match m {
+        .SmartPaste => 0
+        .TerminalPaste => 1
+        .DirectType => 2
+        .CopyOnly => 3
+    }
+}
+
+pub fn output_mode_id(m: voxblu.config.OutputMode) -> str {
+    match m {
+        .SmartPaste => "smart-paste"
+        .TerminalPaste => "terminal-paste"
+        .DirectType => "direct-type"
+        .CopyOnly => "copy-only"
+    }
+}
+
+pub fn output_mode_label(m: voxblu.config.OutputMode) -> str {
+    match m {
+        .SmartPaste => "Smart Paste (Ctrl+V)"
+        .TerminalPaste => "Terminal (Shift+Insert)"
+        .DirectType => "Direct Type"
+        .CopyOnly => "Clipboard Only"
+    }
+}
+
+pub fn parse_output_mode(s: str) -> voxblu.config.OutputMode {
+    match s.trim() {
+        "terminal-paste" => .TerminalPaste
+        "direct-type" => .DirectType
+        "copy-only" => .CopyOnly
+        _ => .SmartPaste
+    }
+}
+
+pub fn trigger_id(t: voxblu.config.TriggerMode) -> str {
+    match t {
+        .Toggle => "toggle"
+        .PushToTalk => "push-to-talk"
+    }
+}
+
+pub fn parse_trigger(s: str) -> voxblu.config.TriggerMode {
+    match s.trim() {
+        "push-to-talk" => .PushToTalk
+        _ => .Toggle
+    }
+}
+
+priv fn esc(s: str) -> str {
+    let r = s.replace("\\", "\\\\")
+    let r2 = r.replace("\"", "\\\"")
+    r2.replace("\n", "\\n")
+}
+
+priv fn unesc(s: str) -> str {
+    let t = s.trim()
+    let inner = if t.len() >= 2u64 && t.starts_with("\"") && t.ends_with("\"") {
+        t[1..(t.len() - 1u64)].clone()
+    } else {
+        t.clone()
+    }
+    let out = inner.replace("\\n", "\n")
+    let out2 = out.replace("\\\"", "\"")
+    out2.replace("\\\\", "\\")
+}
+
+priv fn parse_bool(s: str, fb: bool) -> bool {
+    match s.trim() {
+        "true" => true
+        "false" => false
+        _ => fb
+    }
+}
+
+pub fn Config.to_toml(c: voxblu.config.Config) -> str {
+    let op_i = (c.overlay_opacity * 100.0).to_i64()
+    let lines: Vec<str> = [
+        "# VoxBlu configuration (100% local)",
+        "active_pack = \"${esc(c.active_pack)}\"",
+        "language = \"${esc(c.language)}\"",
+        "auto_paragraphs = ${if c.auto_paragraphs { "true" } else { "false" }}",
+        "auto_detect_lang = ${if c.auto_detect_lang { "true" } else { "false" }}",
+        "mic_device = \"${esc(c.mic_device)}\"",
+        "beam_width = ${c.beam_width}",
+        "low_cpu = ${if c.low_cpu { "true" } else { "false" }}",
+        "max_duration_secs = ${c.max_duration_secs}",
+        "trigger_mode = \"${trigger_id(c.trigger_mode)}\"",
+        "output_mode = \"${output_mode_id(c.output_mode)}\"",
+        "paste_delay_ms = ${c.paste_delay_ms}",
+        "restore_clipboard = ${if c.restore_clipboard { "true" } else { "false" }}",
+        "trailing_space = ${if c.trailing_space { "true" } else { "false" }}",
+        "save_history = ${if c.save_history { "true" } else { "false" }}",
+        "close_to_background = ${if c.close_to_background { "true" } else { "false" }}",
+        "app_theme = \"${if c.app_theme is .Light { "light" } else { "dark" }}\"",
+        "overlay_preset = \"${preset_id(c.overlay_preset)}\"",
+        "overlay_position = \"${position_id(c.overlay_position)}\"",
+        "overlay_size = \"${size_id(c.overlay_size)}\"",
+        "accent_theme = \"${accent_id(c.accent_theme)}\"",
+        "show_live_caption = ${if c.show_live_caption { "true" } else { "false" }}",
+        "overlay_opacity_pct = ${op_i}",
+        "custom_terms = \"${esc(c.custom_terms)}\"",
+        "replacements = \"${esc(c.replacements)}\"",
+    ]
+    "${std.text.join(lines, "\n")}\n"
+}
+
+pub fn Config.from_toml(text: str) -> voxblu.config.Config {
+    let c = voxblu.config.Config {}
+    for line in text.lines() {
+        let t = line.trim()
+        if t.is_empty() || t.starts_with("#") || t.starts_with("[") { continue }
+        let .Ok(eq) = try { t.find("=")? } else { continue }
+        let key = t[0..eq].trim()
+        let val = t[(eq + 1u64)..t.len()].trim()
+        match key {
+            "active_pack" => c.active_pack = unesc(val)
+            "language" => c.language = unesc(val)
+            "auto_paragraphs" => c.auto_paragraphs = parse_bool(val, c.auto_paragraphs)
+            "auto_detect_lang" => c.auto_detect_lang = parse_bool(val, c.auto_detect_lang)
+            "mic_device" => c.mic_device = unesc(val)
+            "beam_width" => {
+                let parsed_u: Option<u64> = try { std.num.parse_u64(val)? }
+                if parsed_u is .Some(n) {
+                    c.beam_width = if n == 1u64 { 1u32 } else { 4u32 }
+                }
+            }
+            "low_cpu" => c.low_cpu = parse_bool(val, c.low_cpu)
+            "max_duration_secs" => {
+                let parsed_u: Option<u64> = try { std.num.parse_u64(val)? }
+                if parsed_u is .Some(n) {
+                    c.max_duration_secs = std.num.clamp(n, 10u64, 600u64).to_u32()
+                }
+            }
+            "trigger_mode" => c.trigger_mode = parse_trigger(unesc(val))
+            "output_mode" => c.output_mode = parse_output_mode(unesc(val))
+            "paste_delay_ms" => {
+                let parsed_i: Option<i64> = try { std.num.parse_i64(val)? }
+                if parsed_i is .Some(n) {
+                    c.paste_delay_ms = std.num.clamp(n, 0i64, 1000i64).to_i32()
+                }
+            }
+            "restore_clipboard" => c.restore_clipboard = parse_bool(val, c.restore_clipboard)
+            "trailing_space" => c.trailing_space = parse_bool(val, c.trailing_space)
+            "save_history" => c.save_history = parse_bool(val, c.save_history)
+            "close_to_background" => c.close_to_background = parse_bool(val, c.close_to_background)
+            "app_theme" => c.app_theme = if unesc(val) == "light" { .Light } else { .Dark }
+            "overlay_preset" => c.overlay_preset = parse_preset(unesc(val))
+            "overlay_position" => c.overlay_position = parse_position(unesc(val))
+            "overlay_size" => c.overlay_size = parse_size(unesc(val))
+            "accent_theme" => c.accent_theme = parse_accent(unesc(val))
+            "show_live_caption" => c.show_live_caption = parse_bool(val, c.show_live_caption)
+            "overlay_opacity_pct" => {
+                let parsed_i: Option<i64> = try { std.num.parse_i64(val)? }
+                if parsed_i is .Some(n) {
+                    let cl = std.num.clamp(n, 40i64, 100i64)
+                    c.overlay_opacity = cl.to_f64().to_f32() / 100.0
+                }
+            }
+            "custom_terms" => c.custom_terms = unesc(val)
+            "replacements" => c.replacements = unesc(val)
+            _ => ()
+        }
+    }
+    c
+}
+
+pub fn config_path() -> str needs { voxblu.host.Host } {
+    "${voxblu.host.config_dir()}/config.toml"
+}
+
+pub fn load_config() -> voxblu.config.Config needs { voxblu.host.Host } {
+    match voxblu.host.read_text(config_path()) {
+        .Some(txt) => voxblu.config.Config.from_toml(txt)
+        .None => voxblu.config.Config.default_config()
+    }
+}
+
+pub fn save_config(c: voxblu.config.Config) -> bool needs { voxblu.host.Host } {
+    voxblu.host.write_text(config_path(), voxblu.config.Config.to_toml(c))
+}

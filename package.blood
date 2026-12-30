@@ -1,0 +1,40 @@
+Package {
+    name: "voxblu"
+    version: "1.0.0"
+    toolchain: "0.0.28"
+    entry: "voxblu.main"
+    ffi: Ffi {
+        symbols: [
+            "voxblu_*"
+        ]
+        linux: Link {
+            c_sources: [
+                "native/voxblu_audio.c",
+                "native/voxblu_inject.c",
+                "native/voxblu_ipc.c",
+                "native/voxblu_dl.c",
+                "native/voxblu_asr.c"
+            ]
+            include_dirs: [
+                "native",
+                "build/tinyasr/include"
+            ]
+            c_flags: ["-std=c23", "-Wall", "-Wextra", "-O2"]
+            libs: ["asound", "curl", "z", "pthread", "m", "dl", "tinyasr"]
+            lib_dirs: ["build/tinyasr"]
+        }
+    }
+    deps: [
+        Dep {
+            name: "ui"
+            source: .Blood
+            allow_ffi: true
+            allow_callbacks: ["blood_ui_live_relayout_cb"]
+        }
+        Dep {
+            name: "ui.app"
+            source: .Blood
+            allow_ffi: true
+        }
+    ]
+}

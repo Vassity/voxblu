@@ -1,0 +1,62 @@
+/// Model installation status, paths, and download orchestration (via libcurl + zlib C shim).
+namespace voxblu.models
+
+pub fn model_file_path(filename: str) -> str needs { voxblu.host.Host } {
+    "${voxblu.host.models_dir()}/${filename}"
+}
+
+pub fn vad_path() -> str needs { voxblu.host.Host } { model_file_path(VAD_FILE) }
+pub fn lid_path() -> str needs { voxblu.host.Host } { model_file_path(LID_FILE) }
+pub fn para_path() -> str needs { voxblu.host.Host } { model_file_path(PARA_FILE) }
+
+pub fn is_installed(filename: str) -> bool needs { voxblu.host.Host } {
+    voxblu.host.cstr_exists(model_file_path(filename))
+}
+
+pub fn is_pack_installed(id: str) -> bool needs { voxblu.host.Host } {
+    match find_pack(id) {
+        .Some(p) => is_installed(p.local_file)
+        .None => false
+    }
+}
+
+pub fn installed_pack_count() -> u64 needs { voxblu.host.Host } {
+    let n: u64 = 0u64
+    for p in curated_packs() {
+        if is_installed(p.local_file) { n += 1u64 }
+    }
+    n
+}
+
+pub fn delete_model_file(filename: str) -> bool needs { voxblu.host.Host } {
+    voxblu.host.remove_file(model_file_path(filename))
+}
+
+pub fn begin_download_file(url: str, local_filename: str) -> i32 needs { voxblu.host.Host } {
+    voxblu.host.start_download(url, model_file_path(local_filename))
+}
+
+pub struct DlSnapshot {
+    pub state: i32
+    pub bytes_done: u64
+    pub bytes_total: u64
+    pub error: str
+    pub dest: str
+}
+
+pub fn poll_download() -> voxblu.models.DlSnapshot needs { voxblu.host.Host } {
+    let raw = voxblu.host.DlStatusRaw {}
+    voxblu.host.Host.dl_status(mut raw)
+    DlSnapshot {
+        state: raw.state
+        bytes_done: raw.bytes_done
+        bytes_total: raw.bytes_total
+        error: voxblu.host.cbuf_to_str(raw.error)
+        dest: voxblu.host.cbuf_to_str(raw.dest)
+    }
+}
+
+pub fn download_pct(s: voxblu.models.DlSnapshot) -> f32 {
+    if s.bytes_total == 0u64 { return 0.0 }
+    std.num.clamp(s.bytes_done.to_f64().to_f32() / s.bytes_total.to_f64().to_f32(), 0.0, 1.0)
+}

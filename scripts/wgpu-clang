@@ -16,7 +16,7 @@ fi
 
 if [ -n "$prefix" ] && [ -d "$prefix/include" ] && [ -d "$prefix/lib" ]; then
     exec clang -DUI_LINUX_HAS_WGPU=1 \
-        -I"$prefix/include" \
+        -isystem "$prefix/include" \
         -L"$prefix/lib" \
         -Wl,-rpath,"$prefix/lib" \
         "$@"

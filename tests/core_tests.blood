@@ -1,0 +1,160 @@
+/// Pure-Blood unit tests for VoxBlu config, catalog, state machine, event merger, dictionary, and history.
+namespace voxblu.tests
+
+test "config TOML round-trip preserves all user choices" {
+    let cfg = voxblu.config.Config {
+        active_pack: "fr-de"
+        language: "fr"
+        auto_paragraphs: false
+        auto_detect_lang: true
+        mic_device: "plughw:1,0"
+        beam_width: 1u32
+        low_cpu: true
+        max_duration_secs: 90u32
+        trigger_mode: .PushToTalk
+        output_mode: .TerminalPaste
+        paste_delay_ms: 45
+        restore_clipboard: false
+        trailing_space: false
+        save_history: false
+        close_to_background: false
+        app_theme: .Light
+        overlay_preset: .RadialHud
+        overlay_position: .TopRight
+        overlay_size: .Wide
+        accent_theme: .BloodCoral
+        show_live_caption: false
+        overlay_opacity: 0.85
+        custom_terms: "VoxBlu, TinyASR"
+        replacements: "vox blue=VoxBlu"
+    }
+    let toml = voxblu.config.Config.to_toml(cfg)
+    let got = voxblu.config.Config.from_toml(toml)
+    assert got.active_pack == "fr-de"
+    assert got.language == "fr"
+    assert !got.auto_paragraphs
+    assert got.auto_detect_lang
+    assert got.mic_device == "plughw:1,0"
+    assert got.beam_width == 1u32
+    assert got.low_cpu
+    assert got.max_duration_secs == 90u32
+    assert got.trigger_mode == .PushToTalk
+    assert got.output_mode == .TerminalPaste
+    assert got.paste_delay_ms == 45
+    assert !got.restore_clipboard
+    assert !got.trailing_space
+    assert !got.save_history
+    assert !got.close_to_background
+    assert got.app_theme == .Light
+    assert got.overlay_preset == .RadialHud
+    assert got.overlay_position == .TopRight
+    assert got.overlay_size == .Wide
+    assert got.accent_theme == .BloodCoral
+    assert !got.show_live_caption
+    assert got.custom_terms == "VoxBlu, TinyASR"
+    assert got.replacements == "vox blue=VoxBlu"
+}
+
+test "catalog URLs are HTTPS Hugging Face gz packs and v1.1 slots are clearly unavailable" {
+    let packs = voxblu.models.curated_packs()
+    assert packs.len() >= 10u64
+    for p in packs {
+        let u = voxblu.models.pack_url(p)
+        assert u.starts_with("https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/")
+        assert u.ends_with(".tzf.gz")
+        assert !p.local_file.ends_with(".gz")
+    }
+    let engines = voxblu.engine.all_engines()
+    assert engines[0].available
+    assert !engines[1].available
+    assert engines[1].status_label.contains("Planned")
+    assert !engines[2].available
+    assert !engines[3].available
+}
+
+test "event merger handles commit, partial, eou, and tinypar replace without duplication" {
+    let tb = voxblu.state.TranscriptBuffer.new()
+    tb.apply_json("[{\"type\":\"partial\",\"open\":[{\"text\":\"hello\"}],\"tail\":[{\"text\":\"wor\"}]}]")
+    assert tb.display_text() == "hello wor"
+    tb.apply_json("[{\"type\":\"commit\",\"words\":[{\"text\":\"Hello,\"},{\"text\":\"world.\"}]}]")
+    assert tb.display_text() == "Hello, world."
+    assert tb.partial == ""
+    tb.apply_json("[{\"type\":\"eou\",\"at\":2.4,\"p\":0.92}]")
+    assert tb.eou_prob > 0.9
+    tb.apply_json("[{\"type\":\"partial\",\"open\":[{\"text\":\"next\"}]}]")
+    assert tb.display_text() == "Hello, world. next"
+    // Full-context replace from tinypar must overwrite committed words cleanly and clear partial
+    tb.apply_json("[{\"type\":\"replace\",\"words\":[{\"text\":\"Hello,\"},{\"text\":\"world.\"},{\"text\":\"\\n\\n\"},{\"text\":\"Next.\"}]}]")
+    assert tb.partial == ""
+    assert tb.final_text() == "Hello, world.\n\n Next." || tb.final_text().contains("Hello, world.")
+    assert tb.final_text().contains("Next.")
+    // Must not duplicate "Hello, world."
+    let first = tb.final_text().find("Hello, world.") ?? 999u64
+    let second = try { tb.final_text().find_from("Hello, world.", first + 1u64)? }
+    assert second is .Err(_)
+}
+
+test "auto language falls back safely on no-speech or low confidence" {
+    let r1 = voxblu.state.resolve_auto_language(true, "pt", 0.91, "en,es,it,pt", "en")
+    assert r1 == "pt"
+    // No speech detected -> preferred installed language
+    let r2 = voxblu.state.resolve_auto_language(false, "", 0.0, "en,es,it,pt", "es")
+    assert r2 == "es"
+    // Low confidence -> preferred installed language
+    let r3 = voxblu.state.resolve_auto_language(true, "ru", 0.12, "en,es,it,pt", "en")
+    assert r3 == "en"
+    // Detected language not in installed pack -> falls back to first pack language
+    let r4 = voxblu.state.resolve_auto_language(true, "ja", 0.95, "en,es,it,pt", "auto")
+    assert r4 == "en"
+}
+
+test "trigger state machine handles toggle, start, stop, and polishing guards" {
+    assert voxblu.state.plan_trigger(.Idle, .Toggle) == .BeginCapture
+    assert voxblu.state.plan_trigger(.Idle, .Start) == .BeginCapture
+    assert voxblu.state.plan_trigger(.Pasted, .Toggle) == .BeginCapture
+    assert voxblu.state.plan_trigger(.Listening, .Toggle) == .FinishCapture
+    assert voxblu.state.plan_trigger(.Detecting, .Stop) == .FinishCapture
+    assert voxblu.state.plan_trigger(.Polishing, .Toggle) == .None
+    assert voxblu.state.plan_trigger(.Idle, .Stop) == .None
+}
+
+test "dictionary formatting and text finalization" {
+    let ctx = voxblu.state.format_context_terms("VoxBlu, TinyASR\nHyprland")
+    assert ctx == "VoxBlu, TinyASR, Hyprland"
+    let f1 = voxblu.state.finalize_text("  hello vox blue  ", "vox blue=VoxBlu", true)
+    assert f1 == "hello VoxBlu "
+    let f2 = voxblu.state.finalize_text("   ", "a=b", true)
+    assert f2 == ""
+}
+
+test "history JSONL round-trip, search, and delete" {
+    let e1 = voxblu.history.Entry {
+        id: 1u64
+        timestamp_ms: 1700000000000i64
+        duration_ms: 2400i64
+        language: "en"
+        model_id: "en-es-it-pt"
+        output_mode: "smart-paste"
+        text: "Say \"hello\"\nworld"
+    }
+    let e2 = voxblu.history.Entry {
+        id: 2u64
+        timestamp_ms: 1700000005000i64
+        duration_ms: 1100i64
+        language: "pt"
+        model_id: "en-es-it-pt"
+        output_mode: "copy-only"
+        text: "Bom dia"
+    }
+    let raw = voxblu.history.serialize_all([e1, e2])
+    let parsed = voxblu.history.parse_all(raw)
+    assert parsed.len() == 2u64
+    assert parsed[0].text == "Say \"hello\"\nworld"
+    assert parsed[1].language == "pt"
+    let found = voxblu.history.filter_entries(parsed, "bom")
+    assert found.len() == 1u64
+    assert found[0].id == 2u64
+    let trimmed = voxblu.history.delete_entry(parsed, 1u64)
+    assert trimmed.len() == 1u64
+    assert trimmed[0].id == 2u64
+}

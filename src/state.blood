@@ -1,0 +1,264 @@
+/// Core dictation state machine, TinyASR JSON event merger, Auto-language buffer, and dictionary rules.
+namespace voxblu.state
+
+@derive(Copy, Eq, Show)
+pub enum DictState {
+    Idle
+    Detecting
+    Listening
+    Polishing
+    Pasted
+    Error
+}
+
+pub fn state_name(s: voxblu.state.DictState) -> str {
+    match s {
+        .Idle => "idle"
+        .Detecting => "detecting"
+        .Listening => "listening"
+        .Polishing => "polishing"
+        .Pasted => "pasted"
+        .Error => "error"
+    }
+}
+
+pub fn state_label(s: voxblu.state.DictState) -> str {
+    match s {
+        .Idle => "Ready"
+        .Detecting => "Detecting language..."
+        .Listening => "Listening"
+        .Polishing => "Polishing..."
+        .Pasted => "Pasted"
+        .Error => "Error"
+    }
+}
+
+/// Tracks committed words and open partial words from TinyASR streaming JSON events.
+/// Correctly handles `replace` (from tinypar full-context paragraphs at finish) without duplication.
+pub struct TranscriptBuffer {
+    pub committed: str = ""
+    pub partial: str = ""
+    pub eou_prob: f32 = 0.0
+}
+
+pub fn TranscriptBuffer.new() -> voxblu.state.TranscriptBuffer {
+    voxblu.state.TranscriptBuffer {}
+}
+
+pub fn TranscriptBuffer.clear(mut tb: voxblu.state.TranscriptBuffer) {
+    tb.committed = ""
+    tb.partial = ""
+    tb.eou_prob = 0.0
+}
+
+pub fn TranscriptBuffer.display_text(tb: voxblu.state.TranscriptBuffer) -> str {
+    if tb.committed.is_empty() { return tb.partial.clone() }
+    if tb.partial.is_empty() { return tb.committed.clone() }
+    "${tb.committed} ${tb.partial}"
+}
+
+pub fn TranscriptBuffer.final_text(tb: voxblu.state.TranscriptBuffer) -> str {
+    tb.committed.trim().clone()
+}
+
+/// Extracts all `"text":"..."` strings inside a bounded slice of TinyASR event JSON.
+priv fn extract_words_text(seg: str) -> str {
+    let out = ""
+    let pos: u64 = 0u64
+    let needle = "\"text\":\""
+    while pos < seg.len() {
+        let .Ok(hit) = try { seg.find_from(needle, pos)? } else { break }
+        let start = hit + needle.len()
+        let cur = start
+        let word = ""
+        while cur < seg.len() {
+            let b = seg.byte(cur)
+            if b == 92u8 && cur + 1u64 < seg.len() { // backslash escape
+                let nb = seg.byte(cur + 1u64)
+                if nb == 110u8 { word.push("\n") }
+                else if nb == 116u8 { word.push("\t") }
+                else { word.push(seg[(cur + 1u64)..(cur + 2u64)]) }
+                cur += 2u64
+            } else if b == 34u8 { // closing quote
+                break
+            } else {
+                // Copy full UTF-8 character safely
+                let d = std.text.decode_char(seg, cur)
+                let step = if d.len > 0u64 { d.len } else { 1u64 }
+                word.push(seg[cur..(cur + step)])
+                cur += step
+            }
+        }
+        if !word.is_empty() {
+            if !out.is_empty() && !out.ends_with("\n") && !word.starts_with("\n") {
+                out.push(" ")
+            }
+            out.push(word)
+        }
+        pos = cur + 1u64
+    }
+    out
+}
+
+/// Splits a TinyASR JSON event array into top-level `{...}` event objects respecting quoted strings.
+priv fn split_events(json: str) -> Vec<str> {
+    let events: Vec<str> = []
+    let depth: i32 = 0
+    let in_str = false
+    let esc = false
+    let start: u64 = 0u64
+    let i: u64 = 0u64
+    while i < json.len() {
+        let b = json.byte(i)
+        if esc {
+            esc = false
+            i += 1u64
+            continue
+        }
+        if in_str {
+            if b == 92u8 { esc = true }
+            else if b == 34u8 { in_str = false }
+            i += 1u64
+            continue
+        }
+        if b == 34u8 {
+            in_str = true
+        } else if b == 123u8 { // '{'
+            if depth == 0 { start = i }
+            depth += 1
+        } else if b == 125u8 { // '}'
+            depth -= 1
+            if depth == 0 && i >= start {
+                events.push(json[start..(i + 1u64)].clone())
+            }
+        }
+        i += 1u64
+    }
+    events
+}
+
+/// Applies one JSON event array from `tinyasr_session_push` or `tinyasr_session_finish`.
+pub fn TranscriptBuffer.apply_json(mut tb: voxblu.state.TranscriptBuffer, json: str) {
+    let events = split_events(json)
+    for ev in events {
+        if ev.contains("\"type\":\"replace\"") {
+            let txt = extract_words_text(ev)
+            tb.committed = txt
+            tb.partial = ""
+        } else if ev.contains("\"type\":\"commit\"") {
+            let txt = extract_words_text(ev)
+            if !txt.is_empty() {
+                if !tb.committed.is_empty() && !tb.committed.ends_with("\n") && !txt.starts_with("\n") {
+                    tb.committed.push(" ")
+                }
+                tb.committed.push(txt)
+            }
+            tb.partial = ""
+        } else if ev.contains("\"type\":\"partial\"") {
+            tb.partial = extract_words_text(ev)
+        } else if ev.contains("\"type\":\"eou\"") {
+            if (try { ev.find("\"p\":")? }) is .Ok(pidx) {
+                let s = ev[(pidx + 4u64)..ev.len()]
+                let end: u64 = 0u64
+                while end < s.len() {
+                    let ch = s.byte(end)
+                    if (ch >= 48u8 && ch <= 57u8) || ch == 46u8 || ch == 45u8 { end += 1u64 }
+                    else { break }
+                }
+                if (try { std.num.parse_f64(s[0..end])? }) is .Ok(v) {
+                    tb.eou_prob = v.to_f32()
+                }
+            }
+        }
+    }
+}
+
+/// Picks a valid single language code for TinyASR given Auto-detection output and fallbacks.
+pub fn resolve_auto_language(
+    detected_ok: bool,
+    detected_lang: str,
+    detected_prob: f32,
+    candidates_csv: str,
+    preferred_lang: str,
+) -> str {
+    let det = detected_lang.trim()
+    if detected_ok && !det.is_empty() && detected_prob >= 0.35 {
+        for c in candidates_csv.split(",") {
+            if c.trim() == det { return det.clone() }
+        }
+    }
+    let pref = preferred_lang.trim()
+    if !pref.is_empty() && pref != "auto" {
+        for c in candidates_csv.split(",") {
+            if c.trim() == pref { return pref.clone() }
+        }
+    }
+    let parts = candidates_csv.split(",")
+    if parts.len() > 0u64 && !parts[0].trim().is_empty() {
+        return parts[0].trim()
+    }
+    "en"
+}
+
+/// Applies simple word replacements formatted as `from=to` separated by newlines or commas.
+pub fn apply_replacements(text: str, rules: str) -> str {
+    let out = text.clone()
+    if rules.trim().is_empty() { return out }
+    for line in rules.lines() {
+        let t = line.trim()
+        if t.is_empty() { continue }
+        let .Ok(eq) = try { t.find("=")? } else { continue }
+        let from_w = t[0..eq].trim()
+        let to_w = t[(eq + 1u64)..t.len()].trim()
+        if !from_w.is_empty() {
+            out = out.replace(from_w, to_w)
+        }
+    }
+    out
+}
+
+/// Finalizes dictated text (replacements, trim, optional trailing space).
+pub fn finalize_text(raw: str, replacements: str, trailing_space: bool) -> str {
+    let clean = apply_replacements(raw.trim(), replacements).trim()
+    if clean.is_empty() { return "" }
+    if trailing_space && !clean.ends_with(" ") && !clean.ends_with("\n") {
+        "${clean} "
+    } else {
+        clean
+    }
+}
+
+/// Formats a comma/newline list of dictionary terms into space-separated TinyASR context biasing text.
+pub fn format_context_terms(terms: str) -> str {
+    let parts: Vec<str> = []
+    for line in terms.lines() {
+        for chunk in line.split(",") {
+            let t = chunk.trim()
+            if !t.is_empty() { parts.push(t.clone()) }
+        }
+    }
+    std.text.join(parts, ", ")
+}
+
+/// Pure transition helper deciding what a `toggle` / `start` / `stop` command does.
+@derive(Copy, Eq, Show)
+pub enum TriggerCmd {
+    Toggle
+    Start
+    Stop
+}
+
+@derive(Copy, Eq, Show)
+pub enum StateAction {
+    None
+    BeginCapture
+    FinishCapture
+}
+
+pub fn plan_trigger(cur: voxblu.state.DictState, cmd: voxblu.state.TriggerCmd) -> voxblu.state.StateAction {
+    match (cur, cmd) {
+        (.Idle, .Toggle) | (.Idle, .Start) | (.Pasted, .Toggle) | (.Pasted, .Start) | (.Error, .Toggle) | (.Error, .Start) => .BeginCapture
+        (.Listening, .Toggle) | (.Listening, .Stop) | (.Detecting, .Toggle) | (.Detecting, .Stop) => .FinishCapture
+        _ => .None
+    }
+}

@@ -1,0 +1,135 @@
+/// Local transcript history persisted as JSONL in `$XDG_DATA_HOME/voxblu/history.jsonl`.
+namespace voxblu.history
+
+pub struct Entry {
+    pub id: u64
+    pub timestamp_ms: i64
+    pub duration_ms: i64
+    pub language: str
+    pub model_id: str
+    pub output_mode: str
+    pub text: str
+}
+
+priv fn json_esc(s: str) -> str {
+    let r = s.replace("\\", "\\\\")
+    let r2 = r.replace("\"", "\\\"")
+    let r3 = r2.replace("\n", "\\n")
+    r3.replace("\r", "")
+}
+
+pub fn Entry.to_json_line(e: voxblu.history.Entry) -> str {
+    "{\"id\":${e.id},\"ts\":${e.timestamp_ms},\"dur\":${e.duration_ms},\"lang\":\"${json_esc(e.language)}\",\"model\":\"${json_esc(e.model_id)}\",\"mode\":\"${json_esc(e.output_mode)}\",\"text\":\"${json_esc(e.text)}\"}"
+}
+
+priv fn read_json_str(line: str, key: str) -> str {
+    let needle = "\"${key}\":\""
+    let .Ok(idx) = try { line.find(needle)? } else { return "" }
+    let cur = idx + needle.len()
+    let out = ""
+    while cur < line.len() {
+        let b = line.byte(cur)
+        if b == 92u8 && cur + 1u64 < line.len() {
+            let nb = line.byte(cur + 1u64)
+            if nb == 110u8 { out.push("\n") }
+            else if nb == 116u8 { out.push("\t") }
+            else { out.push(line[(cur + 1u64)..(cur + 2u64)]) }
+            cur += 2u64
+        } else if b == 34u8 {
+            break
+        } else {
+            let d = std.text.decode_char(line, cur)
+            let step = if d.len > 0u64 { d.len } else { 1u64 }
+            out.push(line[cur..(cur + step)])
+            cur += step
+        }
+    }
+    out
+}
+
+priv fn read_json_i64(line: str, key: str) -> i64 {
+    let needle = "\"${key}\":"
+    let .Ok(idx) = try { line.find(needle)? } else { return 0i64 }
+    let s = line[(idx + needle.len())..line.len()]
+    let end: u64 = 0u64
+    while end < s.len() {
+        let ch = s.byte(end)
+        if (ch >= 48u8 && ch <= 57u8) || ch == 45u8 { end += 1u64 }
+        else { break }
+    }
+    let parsed: Option<i64> = try { std.num.parse_i64(s[0..end])? }
+    parsed ?? 0i64
+}
+
+pub fn Entry.from_json_line(line: str) -> Option<voxblu.history.Entry> {
+    let t = line.trim()
+    if t.is_empty() || !t.starts_with("{") { return .None }
+    let text = read_json_str(t, "text")
+    if text.is_empty() { return .None }
+    .Some(Entry {
+        id: read_json_i64(t, "id").to_u64()
+        timestamp_ms: read_json_i64(t, "ts")
+        duration_ms: read_json_i64(t, "dur")
+        language: read_json_str(t, "lang")
+        model_id: read_json_str(t, "model")
+        output_mode: read_json_str(t, "mode")
+        text
+    })
+}
+
+pub fn history_path() -> str needs { voxblu.host.Host } {
+    "${voxblu.host.data_dir()}/history.jsonl"
+}
+
+pub fn parse_all(jsonl: str) -> Vec<voxblu.history.Entry> {
+    let items: Vec<voxblu.history.Entry> = []
+    for line in jsonl.lines() {
+        if voxblu.history.Entry.from_json_line(line) is .Some(e) {
+            items.push(move e)
+        }
+    }
+    items
+}
+
+pub fn serialize_all(items: [voxblu.history.Entry]) -> str {
+    let lines: Vec<str> = []
+    for e in items {
+        lines.push(voxblu.history.Entry.to_json_line(e))
+    }
+    if lines.is_empty() { "" } else { "${std.text.join(lines, "\n")}\n" }
+}
+
+pub fn filter_entries(items: [voxblu.history.Entry], query: str) -> Vec<voxblu.history.Entry> {
+    let q = std.text.ascii_lower_str(query.trim())
+    let out: Vec<voxblu.history.Entry> = []
+    for e in items {
+        if q.is_empty() || std.text.ascii_lower_str(e.text).contains(q) || std.text.ascii_lower_str(e.language).contains(q) {
+            out.push(e.clone())
+        }
+    }
+    out
+}
+
+pub fn load_history() -> Vec<voxblu.history.Entry> needs { voxblu.host.Host } {
+    match voxblu.host.read_text(history_path()) {
+        .Some(txt) => parse_all(txt)
+        .None => []
+    }
+}
+
+pub fn save_history(items: [voxblu.history.Entry]) -> bool needs { voxblu.host.Host } {
+    voxblu.host.write_text(history_path(), serialize_all(items))
+}
+
+pub fn append_history(save_enabled: bool, e: voxblu.history.Entry) -> bool needs { voxblu.host.Host } {
+    if !save_enabled { return true }
+    voxblu.host.append_line(history_path(), voxblu.history.Entry.to_json_line(e))
+}
+
+pub fn delete_entry(items: [voxblu.history.Entry], id: u64) -> Vec<voxblu.history.Entry> {
+    let out: Vec<voxblu.history.Entry> = []
+    for e in items {
+        if e.id != id { out.push(e.clone()) }
+    }
+    out
+}

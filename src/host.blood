@@ -1,0 +1,306 @@
+/// Safe FFI bindings to the VoxBlu C host shim (`native/voxblu_*.c`).
+namespace voxblu.host
+
+@repr(C) @derive(Copy)
+pub struct MeterRaw {
+    pub peak: f32 = 0.0
+    pub rms: f32 = 0.0
+    pub peak_dbfs: f32 = -120.0
+    pub held_dbfs: f32 = -120.0
+    pub recording: i32 = 0
+    pub vad_hint: i32 = 0
+}
+
+@repr(C) @derive(Copy)
+pub struct DlStatusRaw {
+    pub state: i32 = 0
+    pub bytes_done: u64 = 0u64
+    pub bytes_total: u64 = 0u64
+    pub error: [u8; 256] = [0u8; 256]
+    pub dest: [u8; 512] = [0u8; 512]
+}
+
+@repr(transparent) @derive(Copy, Eq)
+pub struct AsrPtr { priv raw: u64 }
+
+pub fn AsrPtr.raw_val(h: voxblu.host.AsrPtr) -> u64 { h.raw }
+
+pub extern service Host {
+    // XDG / FS
+    fn xdg_config_dir(mut out: [u8]) -> i32 = "voxblu_xdg_config_dir"
+    fn xdg_data_dir(mut out: [u8]) -> i32 = "voxblu_xdg_data_dir"
+    fn xdg_runtime_dir(mut out: [u8]) -> i32 = "voxblu_xdg_runtime_dir"
+    fn mkdir_p(path: std.ffi.CStr) -> i32 = "voxblu_mkdir_p"
+    fn file_exists(path: std.ffi.CStr) -> i32 = "voxblu_file_exists"
+    fn file_size(path: std.ffi.CStr) -> i64 = "voxblu_file_size"
+    fn remove_file(path: std.ffi.CStr) -> i32 = "voxblu_remove_file"
+    fn read_text_file(path: std.ffi.CStr, mut out: [u8]) -> i32 = "voxblu_read_text_file"
+    fn write_text_atomic(path: std.ffi.CStr, text: std.ffi.CStr) -> i32 = "voxblu_write_text_atomic"
+    fn append_line(path: std.ffi.CStr, line: std.ffi.CStr) -> i32 = "voxblu_append_line"
+    fn now_ms() -> i64 = "voxblu_now_ms"
+    fn sleep_ms(ms: u32) = "voxblu_sleep_ms"
+
+    // Audio
+    fn audio_start(device: std.ffi.CStr) -> i32 = "voxblu_audio_start"
+    fn audio_stop() = "voxblu_audio_stop"
+    fn audio_is_recording() -> i32 = "voxblu_audio_is_recording"
+    fn audio_read(mut out: [f32]) -> u64 = "voxblu_audio_read"
+    fn audio_get_meter(mut out: voxblu.host.MeterRaw) = "voxblu_audio_get_meter"
+    fn audio_get_wave_ring(mut out: [f32]) -> u64 = "voxblu_audio_get_wave_ring"
+    fn audio_list_devices(mut out: [u8]) -> i32 = "voxblu_audio_list_devices"
+    fn audio_last_error(mut out: [u8]) -> i32 = "voxblu_audio_last_error"
+
+    // Clipboard / Injection / Compositor
+    fn env_session_kind(mut out: [u8]) -> i32 = "voxblu_env_session_kind"
+    fn env_has_tool(name: std.ffi.CStr) -> i32 = "voxblu_env_has_tool"
+    fn clipboard_set(text: std.ffi.CStr) -> i32 = "voxblu_clipboard_set"
+    fn output_text(
+        text: std.ffi.CStr,
+        mode: i32,
+        paste_delay_ms: i32,
+        restore_clipboard: i32,
+        mut status_out: [u8]
+    ) -> i32 = "voxblu_output_text"
+
+    // IPC
+    fn ipc_listen() -> i32 = "voxblu_ipc_listen"
+    fn ipc_poll_cmd(server_fd: i32, mut cmd_out: [u8], mut client_fd_out: i32) -> i32 = "voxblu_ipc_poll_cmd"
+    fn ipc_reply_and_close(client_fd: i32, reply: std.ffi.CStr) -> i32 = "voxblu_ipc_reply_and_close"
+    fn ipc_send_cmd(cmd: std.ffi.CStr, mut reply_out: [u8], timeout_ms: i32) -> i32 = "voxblu_ipc_send_cmd"
+    fn ipc_cleanup(server_fd: i32) = "voxblu_ipc_cleanup"
+    fn state_write(state: std.ffi.CStr) -> i32 = "voxblu_state_write"
+
+    // Downloads (system libcurl + zlib atomic gunzip)
+    fn dl_start(url: std.ffi.CStr, dest_path: std.ffi.CStr) -> i32 = "voxblu_dl_start"
+    fn dl_status(mut out: voxblu.host.DlStatusRaw) = "voxblu_dl_status"
+    fn dl_cancel() = "voxblu_dl_cancel"
+
+    // TinyASR / TinyLID bridge
+    fn asr_new() -> Option<voxblu.host.AsrPtr> = "voxblu_asr_new"
+    fn asr_free(a: voxblu.host.AsrPtr) = "voxblu_asr_free"
+    fn asr_load_model(
+        a: voxblu.host.AsrPtr,
+        tzf_path: std.ffi.CStr,
+        vad_path: std.ffi.CStr,
+        para_path: std.ffi.CStr,
+        threads: u32,
+        mut err: [u8]
+    ) -> i32 = "voxblu_asr_load_model"
+    fn asr_load_lid(
+        a: voxblu.host.AsrPtr,
+        lid_path: std.ffi.CStr,
+        mut err: [u8]
+    ) -> i32 = "voxblu_asr_load_lid"
+    fn asr_langs(a: voxblu.host.AsrPtr, mut out: [u8]) -> i32 = "voxblu_asr_langs"
+    fn asr_detect_lang(
+        a: voxblu.host.AsrPtr,
+        pcm: [f32],
+        candidates_csv: std.ffi.CStr,
+        mut lang_out: [u8],
+        mut prob_out: f32
+    ) -> i32 = "voxblu_asr_detect_lang"
+    fn asr_session_begin(
+        a: voxblu.host.AsrPtr,
+        lang: std.ffi.CStr,
+        beam: u32,
+        low_cpu: i32,
+        context_terms: std.ffi.CStr,
+        mut err: [u8]
+    ) -> i32 = "voxblu_asr_session_begin"
+    fn asr_session_push(
+        a: voxblu.host.AsrPtr,
+        pcm: [f32],
+        mut json_out: [u8]
+    ) -> i32 = "voxblu_asr_session_push"
+    fn asr_session_finish(
+        a: voxblu.host.AsrPtr,
+        mut json_out: [u8]
+    ) -> i32 = "voxblu_asr_session_finish"
+    fn asr_session_end(a: voxblu.host.AsrPtr) = "voxblu_asr_session_end"
+    fn asr_transcribe_wav(
+        a: voxblu.host.AsrPtr,
+        wav_path: std.ffi.CStr,
+        lang: std.ffi.CStr,
+        beam: u32,
+        mut lang_used_out: [u8],
+        mut text_out: [u8],
+        mut err: [u8]
+    ) -> i32 = "voxblu_asr_transcribe_wav"
+}
+
+/// Converts a NUL-terminated byte buffer into a UTF-8 `str`.
+pub fn cbuf_to_str(buf: [u8]) -> str {
+    let end: u64 = 0u64
+    while end < buf.len() && buf[end] != 0u8 {
+        end += 1u64
+    }
+    let slice = buf[0..end]
+    let parsed: Option<str> = try { std.text.from_utf8_slice(slice)? }
+    parsed ?? ""
+}
+
+pub fn cstr_exists(path: str) -> bool needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cs) = try { std.ffi.CStr.from_str(path)? } else { return false }
+        voxblu.host.Host.file_exists(cs) != 0
+    }
+}
+
+pub fn config_dir() -> str needs { voxblu.host.Host } {
+    let buf: Vec<u8> = Vec.filled(1024u64, 0u8)
+    let rc = voxblu.host.Host.xdg_config_dir(mut buf)
+    if rc != 0 { return ".config/voxblu" }
+    cbuf_to_str(buf)
+}
+
+pub fn data_dir() -> str needs { voxblu.host.Host } {
+    let buf: Vec<u8> = Vec.filled(1024u64, 0u8)
+    let rc = voxblu.host.Host.xdg_data_dir(mut buf)
+    if rc != 0 { return ".local/share/voxblu" }
+    cbuf_to_str(buf)
+}
+
+pub fn runtime_dir() -> str needs { voxblu.host.Host } {
+    let buf: Vec<u8> = Vec.filled(1024u64, 0u8)
+    let rc = voxblu.host.Host.xdg_runtime_dir(mut buf)
+    if rc != 0 { return "/tmp/voxblu" }
+    cbuf_to_str(buf)
+}
+
+pub fn models_dir() -> str needs { voxblu.host.Host } {
+    "${data_dir()}/models"
+}
+
+pub fn read_text(path: str) -> Option<str> needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cs) = try { std.ffi.CStr.from_str(path)? } else { return .None }
+        let buf: Vec<u8> = Vec.filled(65536u64, 0u8)
+        let n = voxblu.host.Host.read_text_file(cs, mut buf)
+        if n < 0 { return .None }
+        .Some(cbuf_to_str(buf[0..n.to_u64()]))
+    }
+}
+
+pub fn write_text(path: str, text: str) -> bool needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cp) = try { std.ffi.CStr.from_str(path)? } else { return false }
+        let .Ok(ct) = try { std.ffi.CStr.from_str(text)? } else { return false }
+        voxblu.host.Host.write_text_atomic(cp, ct) == 0
+    }
+}
+
+pub fn append_line(path: str, line: str) -> bool needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cp) = try { std.ffi.CStr.from_str(path)? } else { return false }
+        let .Ok(cl) = try { std.ffi.CStr.from_str(line)? } else { return false }
+        voxblu.host.Host.append_line(cp, cl) == 0
+    }
+}
+
+pub fn remove_file(path: str) -> bool needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cp) = try { std.ffi.CStr.from_str(path)? } else { return false }
+        voxblu.host.Host.remove_file(cp) == 0
+    }
+}
+
+pub fn file_size(path: str) -> i64 needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cp) = try { std.ffi.CStr.from_str(path)? } else { return -1i64 }
+        voxblu.host.Host.file_size(cp)
+    }
+}
+
+pub fn session_kind() -> str needs { voxblu.host.Host } {
+    let buf: Vec<u8> = Vec.filled(64u64, 0u8)
+    let _ = voxblu.host.Host.env_session_kind(mut buf)
+    let s = cbuf_to_str(buf)
+    if s.is_empty() { "unknown" } else { s }
+}
+
+pub fn has_tool(name: str) -> bool needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cn) = try { std.ffi.CStr.from_str(name)? } else { return false }
+        voxblu.host.Host.env_has_tool(cn) != 0
+    }
+}
+
+pub fn list_mics() -> Vec<str> needs { voxblu.host.Host } {
+    let buf: Vec<u8> = Vec.filled(4096u64, 0u8)
+    let n = voxblu.host.Host.audio_list_devices(mut buf)
+    let out: Vec<str> = []
+    if n <= 0 {
+        out.push("default")
+        return out
+    }
+    let text = cbuf_to_str(buf[0..n.to_u64()])
+    for line in text.lines() {
+        let t = line.trim()
+        if !t.is_empty() { out.push(t.clone()) }
+    }
+    if out.is_empty() { out.push("default") }
+    out
+}
+
+pub fn start_audio(device: str) -> (bool, str) needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cd) = try { std.ffi.CStr.from_str(device)? } else { return (false, "Invalid mic name") }
+        let rc = voxblu.host.Host.audio_start(cd)
+        if rc == 0 {
+            return (true, "")
+        }
+        let ebuf: Vec<u8> = Vec.filled(256u64, 0u8)
+        let _ = voxblu.host.Host.audio_last_error(mut ebuf)
+        (false, cbuf_to_str(ebuf))
+    }
+}
+
+pub fn start_download(url: str, dest: str) -> i32 needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cu) = try { std.ffi.CStr.from_str(url)? } else { return -1 }
+        let .Ok(cd) = try { std.ffi.CStr.from_str(dest)? } else { return -1 }
+        voxblu.host.Host.dl_start(cu, cd)
+    }
+}
+
+pub fn copy_clipboard(text: str) -> bool needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(ct) = try { std.ffi.CStr.from_str(text)? } else { return false }
+        voxblu.host.Host.clipboard_set(ct) == 0
+    }
+}
+
+pub fn output_text(text: str, mode: i32, delay_ms: i32, restore: bool) -> (bool, str) needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(ct) = try { std.ffi.CStr.from_str(text)? } else { return (false, "Invalid text") }
+        let sbuf: Vec<u8> = Vec.filled(256u64, 0u8)
+        let rc = voxblu.host.Host.output_text(ct, mode, delay_ms, if restore { 1 } else { 0 }, mut sbuf)
+        (rc == 0, cbuf_to_str(sbuf))
+    }
+}
+
+pub fn write_state(state: str) needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        if (try { std.ffi.CStr.from_str(state)? }) is .Ok(cs) {
+            let _ = voxblu.host.Host.state_write(cs)
+        }
+    }
+}
+
+pub fn send_ipc(cmd: str, timeout_ms: i32) -> Option<str> needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cc) = try { std.ffi.CStr.from_str(cmd)? } else { return .None }
+        let rbuf: Vec<u8> = Vec.filled(1024u64, 0u8)
+        let rc = voxblu.host.Host.ipc_send_cmd(cc, mut rbuf, timeout_ms)
+        if rc != 0 { return .None }
+        .Some(cbuf_to_str(rbuf))
+    }
+}
+
+pub fn reply_ipc(cfd: i32, reply: str) needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        if (try { std.ffi.CStr.from_str(reply)? }) is .Ok(cr) {
+            let _ = voxblu.host.Host.ipc_reply_and_close(cfd, cr)
+        }
+    }
+}
