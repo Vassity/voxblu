@@ -84,7 +84,7 @@ jobs:
         shell: pwsh
         run: |
           irm https://blood-lang.org/install.ps1 | iex
-          echo "$env:USERPROFILE\.blood\bin" >> $env:GITHUB_PATH
+          echo "$env:LOCALAPPDATA\Programs\Blood\bin" >> $env:GITHUB_PATH
       - name: Package Windows x86-64 zip
         shell: pwsh
         run: |
