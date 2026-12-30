@@ -1,0 +1,243 @@
+/// Pure-Blood hotkey chord formatting, matching, presets, and dynamic compositor snippets.
+namespace voxblu.hotkey
+
+pub const MOD_BIT_PRIMARY: u32 = 1u32 // Ctrl on Linux/Windows, Cmd on macOS
+pub const MOD_BIT_SHIFT: u32 = 2u32
+pub const MOD_BIT_ALT: u32 = 4u32
+pub const MOD_BIT_SUPER: u32 = 8u32 // Super/Logo on Linux/Windows, Ctrl on macOS
+
+pub const KEY_ESCAPE: i32 = 27
+pub const KEY_SPACE: i32 = 32
+pub const KEY_ENTER: i32 = 13
+pub const KEY_TAB: i32 = 9
+pub const KEY_BACKSPACE: i32 = 127
+pub const KEY_UP: i32 = 63232
+pub const KEY_DOWN: i32 = 63233
+pub const KEY_LEFT: i32 = 63234
+pub const KEY_RIGHT: i32 = 63235
+pub const KEY_F1: i32 = 63236
+pub const KEY_F12: i32 = 63247
+pub const KEY_DELETE: i32 = 63272
+pub const KEY_HOME: i32 = 63273
+pub const KEY_END: i32 = 63275
+pub const KEY_PAGE_UP: i32 = 63276
+pub const KEY_PAGE_DOWN: i32 = 63277
+
+pub fn toggle_presets() -> Vec<str> {
+    [
+        "Super+H",
+        "Ctrl+Space",
+        "Alt+Space",
+        "Ctrl+Shift+Space",
+        "F9",
+    ]
+}
+
+pub fn ptt_presets() -> Vec<str> {
+    [
+        "F9",
+        "F8",
+        "F10",
+        "Ctrl+Alt+Space",
+        "Super+V",
+    ]
+}
+
+pub fn active_combo(cfg: voxblu.config.Config) -> str {
+    if cfg.trigger_mode is .PushToTalk {
+        if cfg.ptt_hotkey.trim().is_empty() { "F9" } else { cfg.ptt_hotkey.clone() }
+    } else {
+        if cfg.hotkey.trim().is_empty() { "Super+H" } else { cfg.hotkey.clone() }
+    }
+}
+
+/// Splits a combo string like `"Ctrl+Shift+Space"` into individual keycap tokens.
+pub fn split_keycaps(combo: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in combo.split("+") {
+        let t = part.trim()
+        if !t.is_empty() { out.push(t.clone()) }
+    }
+    if out.is_empty() { out.push("Super"); out.push("H") }
+    out
+}
+
+priv fn ascii_upper(ch: i32) -> i32 {
+    if ch >= 97 && ch <= 122 { ch - 32 } else { ch }
+}
+
+priv fn key_code_name(code: i32) -> Option<str> {
+    if code >= KEY_F1 && code <= KEY_F12 {
+        let n = (code - KEY_F1) + 1
+        return .Some("F${n}")
+    }
+    if code == KEY_SPACE { return .Some("Space") }
+    if code == KEY_ENTER { return .Some("Enter") }
+    if code == KEY_TAB { return .Some("Tab") }
+    if code == KEY_BACKSPACE { return .Some("Backspace") }
+    if code == KEY_DELETE { return .Some("Delete") }
+    if code == KEY_HOME { return .Some("Home") }
+    if code == KEY_END { return .Some("End") }
+    if code == KEY_PAGE_UP { return .Some("PageUp") }
+    if code == KEY_PAGE_DOWN { return .Some("PageDown") }
+    if code == KEY_UP { return .Some("Up") }
+    if code == KEY_DOWN { return .Some("Down") }
+    if code == KEY_LEFT { return .Some("Left") }
+    if code == KEY_RIGHT { return .Some("Right") }
+
+    let up = ascii_upper(code)
+    if (up >= 65 && up <= 90) || (up >= 48 && up <= 57) {
+        let s = ""
+        let b: [u8; 1] = [up.to_u8()]
+        let parsed: Option<str> = try { std.text.from_utf8_slice(b)? }
+        if parsed is .Some(ch) {
+            s = ch
+            return .Some(s)
+        }
+    }
+    .None
+}
+
+/// Formats a raw Blood `HostEvent` key press (`EV_KEY`) into a normalized combo string.
+/// `is_mac`: swaps `MOD_BIT_PRIMARY` (Cmd) and `MOD_BIT_SUPER` (Ctrl) for macOS.
+/// Returns `.None` for bare non-function keys, Escape (cancel), or unsupported keys.
+pub fn format_host_key(key_code: i32, mod_bits: u32, is_mac: bool) -> Option<str> {
+    if key_code == KEY_ESCAPE { return .None }
+    let .Some(key_name) = key_code_name(key_code) else { return .None }
+
+    let has_ctrl = if is_mac { (mod_bits & MOD_BIT_SUPER) != 0u32 } else { (mod_bits & MOD_BIT_PRIMARY) != 0u32 }
+    let has_super = if is_mac { (mod_bits & MOD_BIT_PRIMARY) != 0u32 } else { (mod_bits & MOD_BIT_SUPER) != 0u32 }
+    let has_alt = (mod_bits & MOD_BIT_ALT) != 0u32
+    let has_shift = (mod_bits & MOD_BIT_SHIFT) != 0u32
+    let is_fn = key_code >= KEY_F1 && key_code <= KEY_F12
+
+    // Require a modifier for regular keys so typing "a" or "Space" never becomes a hotkey.
+    if !is_fn && !has_ctrl && !has_super && !has_alt {
+        return .None
+    }
+
+    let parts: Vec<str> = []
+    if has_super { parts.push(if is_mac { "Cmd" } else { "Super" }) }
+    if has_ctrl { parts.push("Ctrl") }
+    if has_alt { parts.push("Alt") }
+    if has_shift { parts.push("Shift") }
+    parts.push(key_name)
+    .Some(std.text.join(parts, "+"))
+}
+
+priv fn norm_lower(s: str) -> str {
+    let out = ""
+    let i: u64 = 0u64
+    while i < s.len() {
+        let b = s.byte(i)
+        let nb = if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+        let arr: [u8; 1] = [nb]
+        if (try { std.text.from_utf8_slice(arr)? }) is .Ok(ch) {
+            out.push(ch)
+        }
+        i += 1u64
+    }
+    out
+}
+
+/// Checks if a live `EV_KEY` event matches the configured combo string (case-insensitive).
+pub fn matches_host_key(combo: str, key_code: i32, mod_bits: u32, is_mac: bool) -> bool {
+    match format_host_key(key_code, mod_bits, is_mac) {
+        .Some(got) => norm_lower(got) == norm_lower(combo.trim())
+        .None => false
+    }
+}
+
+/// Checks if a combo string targets a single function key (used for Push-to-Talk key-up matching).
+pub fn matches_key_name(combo: str, key_code: i32) -> bool {
+    let .Some(key_name) = key_code_name(key_code) else { return false }
+    let caps = split_keycaps(combo)
+    let last = caps[caps.len() - 1u64]
+    norm_lower(last) == norm_lower(key_name)
+}
+
+priv fn hypr_mods(combo: str) -> (str, str) {
+    let mods: Vec<str> = []
+    let caps = split_keycaps(combo)
+    let key = caps[caps.len() - 1u64]
+    let i: u64 = 0u64
+    while i + 1u64 < caps.len() {
+        let m = norm_lower(caps[i])
+        if m == "super" || m == "cmd" || m == "meta" { mods.push("SUPER") }
+        else if m == "ctrl" || m == "control" { mods.push("CTRL") }
+        else if m == "alt" || m == "opt" { mods.push("ALT") }
+        else if m == "shift" { mods.push("SHIFT") }
+        i += 1u64
+    }
+    (std.text.join(mods, " "), hypr_key_name(key))
+}
+
+priv fn hypr_key_name(k: str) -> str {
+    let lk = norm_lower(k)
+    if lk == "space" { return "space" }
+    if lk == "enter" { return "Return" }
+    if lk == "tab" { return "Tab" }
+    if lk == "backspace" { return "BackSpace" }
+    if lk == "delete" { return "Delete" }
+    if lk == "pageup" { return "Prior" }
+    if lk == "pagedown" { return "Next" }
+    if lk == "up" { return "Up" }
+    if lk == "down" { return "Down" }
+    if lk == "left" { return "Left" }
+    if lk == "right" { return "Right" }
+    if lk.len() == 1u64 { return k.clone() }
+    k.clone()
+}
+
+priv fn sway_combo(combo: str) -> str {
+    let parts: Vec<str> = []
+    for cap in split_keycaps(combo) {
+        let l = norm_lower(cap)
+        if l == "super" || l == "cmd" || l == "meta" { parts.push("$$mod") }
+        else if l == "ctrl" || l == "control" { parts.push("Ctrl") }
+        else if l == "alt" || l == "opt" { parts.push("Alt") }
+        else if l == "shift" { parts.push("Shift") }
+        else if l == "space" { parts.push("space") }
+        else if l == "enter" { parts.push("Return") }
+        else if l.len() == 1u64 { parts.push(l) }
+        else { parts.push(cap.clone()) }
+    }
+    std.text.join(parts, "+")
+}
+
+/// Generates a standard `~/.config/hypr/hyprland.conf` binding for the chosen combo & mode.
+pub fn hyprland_conf_snippet(combo: str, mode: voxblu.config.TriggerMode) -> str {
+    let (mods, key) = hypr_mods(combo)
+    let m_part = if mods.is_empty() { "" } else { mods }
+    match mode {
+        .Toggle => "bind = ${m_part}, ${key}, exec, voxblu toggle --launch"
+        .PushToTalk => "bind  = ${m_part}, ${key}, exec, voxblu start\nbindr = ${m_part}, ${key}, exec, voxblu stop"
+    }
+}
+
+/// Generates a Hyprland Lua config binding (`~/.config/hypr/bindings.lua`) for the chosen combo & mode.
+pub fn hyprland_lua_snippet(combo: str, mode: voxblu.config.TriggerMode) -> str {
+    let (mods, key) = hypr_mods(combo)
+    let m_part = if mods.is_empty() { "" } else { mods }
+    match mode {
+        .Toggle => "hl.bind(\"${m_part}, ${key}\", hl.exec(\"voxblu toggle --launch\"))"
+        .PushToTalk => "hl.bind(\"${m_part}, ${key}\", hl.exec(\"voxblu start\"))\nhl.bind(\"${m_part}, ${key}\", hl.exec(\"voxblu stop\"), { release = true })"
+    }
+}
+
+/// Generates a Sway (`~/.config/sway/config`) binding for the chosen combo & mode.
+pub fn sway_snippet(combo: str, mode: voxblu.config.TriggerMode) -> str {
+    let sc = sway_combo(combo)
+    match mode {
+        .Toggle => "bindsym ${sc} exec voxblu toggle --launch"
+        .PushToTalk => "bindsym ${sc} exec voxblu start\nbindsym --release ${sc} exec voxblu stop"
+    }
+}
+
+/// Generates a short CLI command hint for KDE/GNOME/X11 shortcut settings.
+pub fn command_snippet(mode: voxblu.config.TriggerMode) -> str {
+    match mode {
+        .Toggle => "voxblu toggle --launch"
+        .PushToTalk => "Press: voxblu start   |   Release: voxblu stop"
+    }
+}

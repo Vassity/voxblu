@@ -12,6 +12,9 @@ test "config TOML round-trip preserves all user choices" {
         low_cpu: true
         max_duration_secs: 90u32
         trigger_mode: .PushToTalk
+        hotkey: "Ctrl+Space"
+        ptt_hotkey: "F8"
+        hotkey_tested: true
         output_mode: .TerminalPaste
         paste_delay_ms: 45
         restore_clipboard: false
@@ -39,6 +42,9 @@ test "config TOML round-trip preserves all user choices" {
     assert got.low_cpu
     assert got.max_duration_secs == 90u32
     assert got.trigger_mode == .PushToTalk
+    assert got.hotkey == "Ctrl+Space"
+    assert got.ptt_hotkey == "F8"
+    assert got.hotkey_tested
     assert got.output_mode == .TerminalPaste
     assert got.paste_delay_ms == 45
     assert !got.restore_clipboard
@@ -157,4 +163,42 @@ test "history JSONL round-trip, search, and delete" {
     let trimmed = voxblu.history.delete_entry(parsed, 1u64)
     assert trimmed.len() == 1u64
     assert trimmed[0].id == 2u64
+}
+
+test "hotkey formatter, matcher, and dynamic compositor snippets" {
+    // Linux/Windows: bit 1 = Ctrl, bit 8 = Super
+    assert (voxblu.hotkey.format_host_key(72, voxblu.hotkey.MOD_BIT_SUPER, false) ?? "") == "Super+H"
+    assert (voxblu.hotkey.format_host_key(voxblu.hotkey.KEY_SPACE, voxblu.hotkey.MOD_BIT_PRIMARY, false) ?? "") == "Ctrl+Space"
+    assert (voxblu.hotkey.format_host_key(voxblu.hotkey.KEY_F1 + 8, 0u32, false) ?? "") == "F9"
+    // macOS: bit 1 = Cmd, bit 8 = Ctrl
+    assert (voxblu.hotkey.format_host_key(72, voxblu.hotkey.MOD_BIT_PRIMARY, true) ?? "") == "Cmd+H"
+    assert (voxblu.hotkey.format_host_key(voxblu.hotkey.KEY_SPACE, voxblu.hotkey.MOD_BIT_SUPER, true) ?? "") == "Ctrl+Space"
+    // Reject bare letter and Escape
+    assert voxblu.hotkey.format_host_key(97, 0u32, false) is .None
+    assert voxblu.hotkey.format_host_key(voxblu.hotkey.KEY_ESCAPE, 0u32, false) is .None
+    // Match chord case-insensitively
+    assert voxblu.hotkey.matches_host_key("super+h", 104, voxblu.hotkey.MOD_BIT_SUPER, false)
+    assert voxblu.hotkey.matches_key_name("F9", voxblu.hotkey.KEY_F1 + 8)
+    // Snippets reflect the chosen hotkey (no hardcoded Super+H leak)
+    let hconf = voxblu.hotkey.hyprland_conf_snippet("Ctrl+Space", .Toggle)
+    assert hconf.contains("CTRL, space")
+    assert !hconf.contains("SUPER, H")
+    let hlua = voxblu.hotkey.hyprland_lua_snippet("Alt+V", .PushToTalk)
+    assert hlua.contains("hl.bind(\"ALT, V\"")
+    assert hlua.contains("release = true")
+    let sway = voxblu.hotkey.sway_snippet("Super+Space", .Toggle)
+    assert sway.contains("$$mod+space")
+}
+
+test "catalog marks a single recommended default pack with concise metadata" {
+    let packs = voxblu.models.curated_packs()
+    let rec_count: u64 = 0u64
+    for p in packs {
+        if p.recommended { rec_count += 1u64 }
+        assert !p.speed.is_empty()
+        assert !p.accuracy.is_empty()
+        assert !p.best_for.is_empty()
+    }
+    assert rec_count == 1u64
+    assert packs[voxblu.models.recommended_pack_index()].recommended
 }

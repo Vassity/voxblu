@@ -1,17 +1,25 @@
-/// VoxBlu design tokens: clean dark/light surfaces and 5 switchable overlay accent palettes.
+/// VoxBlu v2 design tokens inspired by VoiceStudio's neutral obsidian & zinc surfaces.
+/// Preserves all 5 switchable overlay accent palettes and full Dark/Light support.
 namespace voxblu.ui
 
 @derive(Copy)
 pub struct Palette {
     pub bg: ui.Color
     pub sidebar: ui.Color
+    pub header: ui.Color
     pub card: ui.Color
     pub card_alt: ui.Color
+    pub row_hover: ui.Color
+    pub pill_bg: ui.Color
+    pub pill_active: ui.Color
     pub border: ui.Color
+    pub border_strong: ui.Color
     pub text: ui.Color
     pub muted: ui.Color
+    pub subtle: ui.Color
     pub accent: ui.Color
     pub accent2: ui.Color
+    pub accent_soft: ui.Color
     pub ok: ui.Color
     pub warn: ui.Color
     pub err: ui.Color
@@ -25,7 +33,7 @@ pub fn accent_pair(a: voxblu.config.AccentTheme) -> (ui.Color, ui.Color) {
         .CyanPulse => (ui.Color.from_rgb(0x06B6D4u32, 1.0), ui.Color.from_rgb(0x67E8F9u32, 1.0))
         .BloodCoral => (ui.Color.from_rgb(0xFF4D5Au32, 1.0), ui.Color.from_rgb(0xFF9E80u32, 1.0))
         .Aurora => (ui.Color.from_rgb(0x6366F1u32, 1.0), ui.Color.from_rgb(0x2DD4BFu32, 1.0))
-        .Mono => (ui.Color.from_rgb(0xE2E8F0u32, 1.0), ui.Color.from_rgb(0x94A3B8u32, 1.0))
+        .Mono => (ui.Color.from_rgb(0xE4E4E7u32, 1.0), ui.Color.from_rgb(0xA1A1AAu32, 1.0))
     }
 }
 
@@ -34,36 +42,50 @@ pub fn palette(app_theme: voxblu.config.AppTheme, accent: voxblu.config.AccentTh
     let op = std.num.clamp(opacity, 0.4, 1.0)
     match app_theme {
         .Light => Palette {
-            bg: ui.Color.from_rgb(0xF5F7FBu32, 1.0)
-            sidebar: ui.Color.from_rgb(0xECEFF5u32, 1.0)
+            bg: ui.Color.from_rgb(0xFAFAFAu32, 1.0)
+            sidebar: ui.Color.from_rgb(0xF4F4F5u32, 1.0)
+            header: ui.Color.from_rgb(0xFAFAFAu32, 1.0)
             card: ui.Color.from_rgb(0xFFFFFFu32, 1.0)
-            card_alt: ui.Color.from_rgb(0xF1F5F9u32, 1.0)
-            border: ui.Color.from_rgb(0xD8E0ECu32, 1.0)
-            text: ui.Color.from_rgb(0x0F172Au32, 1.0)
-            muted: ui.Color.from_rgb(0x5B6779u32, 1.0)
+            card_alt: ui.Color.from_rgb(0xF1F1F4u32, 1.0)
+            row_hover: ui.Color.from_rgb(0x000000u32, 0.04)
+            pill_bg: ui.Color.from_rgb(0x000000u32, 0.04)
+            pill_active: ui.Color.from_rgb(0xFFFFFFu32, 1.0)
+            border: ui.Color.from_rgb(0x000000u32, 0.08)
+            border_strong: ui.Color.from_rgb(0x000000u32, 0.14)
+            text: ui.Color.from_rgb(0x18181Bu32, 1.0)
+            muted: ui.Color.from_rgb(0x63636Au32, 1.0)
+            subtle: ui.Color.from_rgb(0x8E8E95u32, 1.0)
             accent: a1
             accent2: a2
+            accent_soft: a1.with_alpha(0.11)
             ok: ui.Color.from_rgb(0x16A34Au32, 1.0)
             warn: ui.Color.from_rgb(0xD97706u32, 1.0)
             err: ui.Color.from_rgb(0xDC2626u32, 1.0)
-            overlay_bg: ui.Color.from_rgb(0x0A101Cu32, op)
+            overlay_bg: ui.Color.from_rgb(0x0B0B0Eu32, op)
             overlay_border: a1.with_alpha(0.38)
         }
         .Dark => Palette {
-            bg: ui.Color.from_rgb(0x090D16u32, 1.0)
-            sidebar: ui.Color.from_rgb(0x0D1321u32, 1.0)
-            card: ui.Color.from_rgb(0x121928u32, 1.0)
-            card_alt: ui.Color.from_rgb(0x182135u32, 1.0)
-            border: ui.Color.from_rgb(0x23304Au32, 1.0)
-            text: ui.Color.from_rgb(0xF1F5F9u32, 1.0)
-            muted: ui.Color.from_rgb(0x8A9BB8u32, 1.0)
+            bg: ui.Color.from_rgb(0x0A0A0Bu32, 1.0)
+            sidebar: ui.Color.from_rgb(0x0E0E10u32, 1.0)
+            header: ui.Color.from_rgb(0x0C0C0Eu32, 1.0)
+            card: ui.Color.from_rgb(0x121215u32, 1.0)
+            card_alt: ui.Color.from_rgb(0x1A1A1Eu32, 1.0)
+            row_hover: ui.Color.from_rgb(0xFFFFFFu32, 0.04)
+            pill_bg: ui.Color.from_rgb(0xFFFFFFu32, 0.05)
+            pill_active: ui.Color.from_rgb(0xFFFFFFu32, 0.09)
+            border: ui.Color.from_rgb(0xFFFFFFu32, 0.07)
+            border_strong: ui.Color.from_rgb(0xFFFFFFu32, 0.13)
+            text: ui.Color.from_rgb(0xF4F4F5u32, 1.0)
+            muted: ui.Color.from_rgb(0x909098u32, 1.0)
+            subtle: ui.Color.from_rgb(0x686870u32, 1.0)
             accent: a1
             accent2: a2
-            ok: ui.Color.from_rgb(0x22C55Eu32, 1.0)
-            warn: ui.Color.from_rgb(0xF59E0Bu32, 1.0)
-            err: ui.Color.from_rgb(0xF43F5Eu32, 1.0)
-            overlay_bg: ui.Color.from_rgb(0x090E1Au32, op)
-            overlay_border: a1.with_alpha(0.35)
+            accent_soft: a1.with_alpha(0.14)
+            ok: ui.Color.from_rgb(0x34D399u32, 1.0)
+            warn: ui.Color.from_rgb(0xFBBF24u32, 1.0)
+            err: ui.Color.from_rgb(0xFB414Au32, 1.0)
+            overlay_bg: ui.Color.from_rgb(0x0A0A0Du32, op)
+            overlay_border: a1.with_alpha(0.36)
         }
     }
 }
@@ -77,7 +99,7 @@ pub fn ui_theme(t: voxblu.config.AppTheme) -> ui.tokens.Theme {
 
 pub fn state_accent(p: voxblu.ui.Palette, st: voxblu.state.DictState) -> (ui.Color, ui.Color) {
     match st {
-        .Idle => (p.muted, p.border)
+        .Idle => (p.muted, p.border_strong)
         .Detecting => (p.accent2, p.accent)
         .Listening => (p.accent, p.accent2)
         .Polishing => (ui.Color.from_rgb(0xA78BFAu32, 1.0), p.accent2)

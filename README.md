@@ -42,9 +42,14 @@ Every preset uses a perceptual decibel scale (`-52 dBFS` → `-6 dBFS`), peak-at
 
 ## Dashboard Preview
 
-<img src="docs/assets/dashboard-preview.svg" alt="VoxBlu Dashboard Layout Preview" width="100%">
+<img src="docs/assets/dashboard-preview.svg" alt="VoxBlu v2 Dashboard Layout Preview" width="100%">
 
-Simple Handy-style sidebar across 8 focused tabs: **Home**, **Models**, **Overlay**, **History**, **Hotkeys & Typing**, **Dictionary**, **Settings**, and **About**.
+Top-to-bottom setup flow inspired by [Handy](https://github.com/cjpais/Handy), wrapped in a quiet neutral obsidian UI:
+1. **Start** — 4-step checklist (`Model` → `Mic` → `Hotkey` → `Overlay`) + live waveform hero.
+2. **Models** — **Best Default** hero card with **1-click install** (auto-bundles required Silero VAD), compact language packs, and read-only v1.1 GPU slots.
+3. **Audio** — Mic selector with a **3-second live dBFS test** and `Fast` / `Accurate` decoding toggle.
+4. **Hotkey** — **Click-to-record shortcut picker**, quick presets, **live interactive Test Area** (in-app key & global IPC indicators), and auto-generated compositor snippets (`Hyprland`, `Hyprland Lua`, `Sway`, `Command`) for your chosen key.
+5. **Overlay** · **Dictionary** · **History** · **Settings** (appearance, background mode, and About/privacy).
 
 ---
 

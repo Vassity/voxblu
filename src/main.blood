@@ -72,6 +72,12 @@ priv struct Runtime {
     pub dl_state: i32 = 0
     pub dl_pct: f32 = 0.0
     pub dl_error: str = ""
+    pub pending_pack_id: str = ""
+    pub mic_test_until_ms: i64 = 0i64
+    pub hotkey_capturing: bool = false
+    pub hotkey_last_event: str = ""
+    pub hotkey_last_src: str = ""
+    pub test_in_app: bool = false
     pub dash_visible: bool = true
     pub quit: bool = false
     pub dirty_dash: bool = true
@@ -100,7 +106,18 @@ priv fn reload_active_model(mut rt: voxblu.Runtime) -> bool needs { voxblu.host.
     ok
 }
 
+priv fn stop_mic_test(mut rt: voxblu.Runtime) needs { voxblu.host.Host } {
+    if rt.mic_test_until_ms > 0i64 {
+        rt.mic_test_until_ms = 0i64
+        if rt.dict_state is .Idle {
+            voxblu.host.Host.audio_stop()
+        }
+        rt.dirty_dash = true
+    }
+}
+
 priv fn begin_capture(mut rt: voxblu.Runtime) -> bool needs { voxblu.host.Host } {
+    stop_mic_test(mut rt)
     if rt.asr.loaded_pack.is_empty() {
         if !reload_active_model(mut rt) {
             rt.dict_state = .Error
@@ -191,7 +208,7 @@ priv fn flush_audio_into_asr(mut rt: voxblu.Runtime) needs { voxblu.host.Host } 
     }
 }
 
-priv fn finish_capture(mut rt: voxblu.Runtime) needs { voxblu.host.Host } {
+priv fn finish_capture(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel) needs { voxblu.host.Host } {
     flush_audio_into_asr(mut rt)
     voxblu.host.Host.audio_stop()
     rt.dict_state = .Polishing
@@ -216,6 +233,8 @@ priv fn finish_capture(mut rt: voxblu.Runtime) needs { voxblu.host.Host } {
 
     let dur = voxblu.host.Host.now_ms() - rt.rec_start_ms
     let final_txt = voxblu.state.finalize_text(rt.tb.final_text(), rt.cfg.replacements, rt.cfg.trailing_space)
+    let in_app_test = rt.test_in_app
+    rt.test_in_app = false
     if final_txt.is_empty() {
         rt.dict_state = .Idle
         rt.status_note = "No speech detected"
@@ -225,12 +244,29 @@ priv fn finish_capture(mut rt: voxblu.Runtime) needs { voxblu.host.Host } {
         return
     }
 
-    let (ok, note) = voxblu.host.output_text(
-        final_txt,
-        voxblu.config.output_mode_int(rt.cfg.output_mode),
-        rt.cfg.paste_delay_ms,
-        rt.cfg.restore_clipboard,
-    )
+    let ok = true
+    let note = "Captured in test area"
+    if in_app_test {
+        dm.test_pad = ui.TextField { value: final_txt.trim().clone() }
+        rt.hotkey_last_event = "Test OK: ${final_txt.trim()}"
+        if !rt.cfg.hotkey_tested {
+            rt.cfg.hotkey_tested = true
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+    } else {
+        let (out_ok, out_note) = voxblu.host.output_text(
+            final_txt,
+            voxblu.config.output_mode_int(rt.cfg.output_mode),
+            rt.cfg.paste_delay_ms,
+            rt.cfg.restore_clipboard,
+        )
+        ok = out_ok
+        note = out_note
+        if ok && rt.hotkey_last_src == "Global IPC" && !rt.cfg.hotkey_tested {
+            rt.cfg.hotkey_tested = true
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+    }
     rt.status_note = note.clone()
     rt.status_banner = "${note}: ${final_txt.trim()}"
     rt.dict_state = if ok { .Pasted } else { .Error }
@@ -243,7 +279,7 @@ priv fn finish_capture(mut rt: voxblu.Runtime) needs { voxblu.host.Host } {
         duration_ms: dur
         language: rt.active_lang_resolved.clone()
         model_id: rt.cfg.active_pack.clone()
-        output_mode: voxblu.config.output_mode_id(rt.cfg.output_mode)
+        output_mode: if in_app_test { "test-area" } else { voxblu.config.output_mode_id(rt.cfg.output_mode) }
         text: final_txt.trim().clone()
     }
     rt.next_hist_id += 1u64
@@ -275,6 +311,10 @@ priv fn sync_dashboard_model(mut dm: voxblu.ui.DashboardModel, rt: voxblu.Runtim
     dm.lid_installed = voxblu.models.is_installed(voxblu.models.LID_FILE)
     dm.para_installed = voxblu.models.is_installed(voxblu.models.PARA_FILE)
     dm.overlay_layer_active = overlay_layer
+    dm.hotkey_capturing = rt.hotkey_capturing
+    dm.hotkey_last_event = rt.hotkey_last_event.clone()
+    dm.hotkey_last_src = rt.hotkey_last_src.clone()
+    dm.mic_testing = rt.mic_test_until_ms > 0i64
     let flags: Vec<bool> = []
     for p in voxblu.models.curated_packs() {
         flags.push(voxblu.models.is_installed(p.local_file))
@@ -292,14 +332,65 @@ priv fn refresh_env(mut dm: voxblu.ui.DashboardModel) needs { voxblu.host.Host }
     dm.has_xdotool = voxblu.host.has_tool("xdotool")
 }
 
+priv fn start_pack_download(mut rt: voxblu.Runtime, ix: u64) needs { voxblu.host.Host } {
+    let packs = voxblu.models.curated_packs()
+    if ix >= packs.len() { return }
+    let p = packs[ix].clone()
+    if !voxblu.models.is_installed(voxblu.models.VAD_FILE) {
+        let _ = voxblu.models.begin_download_file(voxblu.models.VAD_URL, voxblu.models.VAD_FILE)
+        rt.dl_active_kind = "vad"
+        rt.dl_label = "Silero VAD (1/2) → ${p.id}"
+        rt.pending_pack_id = p.id.clone()
+    } else {
+        let _ = voxblu.models.begin_download_file(voxblu.models.pack_url(p), p.local_file)
+        rt.dl_active_kind = p.id.clone()
+        rt.dl_label = p.title.clone()
+        rt.pending_pack_id = ""
+    }
+    rt.dl_state = 1
+    rt.dl_pct = 0.0
+    rt.dl_error = ""
+}
+
+priv fn on_download_finished(mut rt: voxblu.Runtime) needs { voxblu.host.Host } {
+    if rt.dl_active_kind == "vad" && !rt.pending_pack_id.is_empty() {
+        let next_id = rt.pending_pack_id.clone()
+        rt.pending_pack_id = ""
+        if voxblu.models.find_pack(next_id) is .Some(p) {
+            let _ = voxblu.models.begin_download_file(voxblu.models.pack_url(p), p.local_file)
+            rt.dl_active_kind = p.id.clone()
+            rt.dl_label = "${p.title} (2/2)"
+            rt.dl_state = 1
+            rt.dl_pct = 0.0
+            rt.dl_error = ""
+            rt.dirty_dash = true
+            return
+        }
+    }
+    rt.status_banner = "Installed ${rt.dl_label}"
+    rt.dl_state = 0
+    if rt.dl_active_kind != "vad" && rt.dl_active_kind != "lid" && rt.dl_active_kind != "para" {
+        rt.cfg.active_pack = rt.dl_active_kind.clone()
+        let _ = voxblu.config.save_config(rt.cfg)
+    }
+    let _ = reload_active_model(mut rt)
+}
+
 priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, move msg: voxblu.ui.Msg) -> bool needs { voxblu.host.Host } {
     let reopen_overlay = false
     match move msg {
-        .SelectTab(t) => dm.tab = t
+        .SelectTab(t) => {
+            rt.hotkey_capturing = false
+            dm.tab = t
+        }
         .ToggleDictation => {
             match voxblu.state.plan_trigger(rt.dict_state, .Toggle) {
-                .BeginCapture => { let _ = begin_capture(mut rt) }
-                .FinishCapture => finish_capture(mut rt)
+                .BeginCapture => {
+                    rt.test_in_app = dm.tab is .Hotkey
+                    rt.hotkey_last_src = if dm.tab is .Hotkey { "Button test" } else { "Dashboard" }
+                    let _ = begin_capture(mut rt)
+                }
+                .FinishCapture => finish_capture(mut rt, mut dm)
                 .None => ()
             }
         }
@@ -308,24 +399,21 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
             rt.status_note = "Preview"
         }
         .RefreshEnv => refresh_env(mut dm)
-        .DownloadPack(ix) => {
-            let packs = voxblu.models.curated_packs()
-            if ix < packs.len() {
-                let p = packs[ix].clone()
-                if !voxblu.models.is_installed(voxblu.models.VAD_FILE) {
-                    let _ = voxblu.models.begin_download_file(voxblu.models.VAD_URL, voxblu.models.VAD_FILE)
-                    rt.dl_active_kind = "vad"
-                    rt.dl_label = "Silero VAD (required first)"
+        .TestMic => {
+            if rt.mic_test_until_ms > 0i64 {
+                stop_mic_test(mut rt)
+            } else if rt.dict_state is .Idle {
+                let (ok, err) = voxblu.host.start_audio(rt.cfg.mic_device)
+                if ok {
+                    rt.mic_test_until_ms = voxblu.host.Host.now_ms() + 3000i64
+                    rt.status_banner = ""
                 } else {
-                    let _ = voxblu.models.begin_download_file(voxblu.models.pack_url(p), p.local_file)
-                    rt.dl_active_kind = p.id.clone()
-                    rt.dl_label = p.title.clone()
+                    rt.status_banner = if err.is_empty() { "No microphone found" } else { err }
                 }
-                rt.dl_state = 1
-                rt.dl_pct = 0.0
-                rt.dl_error = ""
             }
         }
+        .DownloadPack(ix) => start_pack_download(mut rt, ix)
+        .DownloadRecommended => start_pack_download(mut rt, voxblu.models.recommended_pack_index())
         .DownloadCompanion(kind) => {
             if kind == 0u64 {
                 let _ = voxblu.models.begin_download_file(voxblu.models.VAD_URL, voxblu.models.VAD_FILE)
@@ -346,6 +434,7 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
         }
         .CancelDownload => {
             voxblu.host.Host.dl_cancel()
+            rt.pending_pack_id = ""
             rt.status_banner = "Download cancelled"
         }
         .ActivatePack(ix) => {
@@ -426,6 +515,33 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
             rt.cfg.overlay_opacity = next
             let _ = voxblu.config.save_config(rt.cfg)
         }
+        .BeginHotkeyCapture => {
+            rt.hotkey_capturing = true
+            rt.hotkey_last_event = "Listening for key press..."
+        }
+        .CancelHotkeyCapture => {
+            rt.hotkey_capturing = false
+            rt.hotkey_last_event = ""
+        }
+        .SelectHotkeyPreset(ix) => {
+            let presets = if rt.cfg.trigger_mode is .PushToTalk { voxblu.hotkey.ptt_presets() } else { voxblu.hotkey.toggle_presets() }
+            if ix < presets.len() {
+                let picked = presets[ix].clone()
+                if rt.cfg.trigger_mode is .PushToTalk { rt.cfg.ptt_hotkey = picked.clone() }
+                else { rt.cfg.hotkey = picked.clone() }
+                rt.cfg.hotkey_tested = false
+                rt.hotkey_capturing = false
+                rt.hotkey_last_event = "Selected ${picked} — press it in the test area"
+                rt.hotkey_last_src = ""
+                let _ = voxblu.config.save_config(rt.cfg)
+            }
+        }
+        .SelectSnippetTab(ix) => dm.snippet_tab = ix
+        .EditTestPad(ch) => { let _ = dm.test_pad.apply_change(ch) }
+        .ClearTestPad => {
+            dm.test_pad = ui.TextField {}
+            rt.hotkey_last_event = ""
+        }
         .SelectOutputMode(ix) => {
             let oms: [voxblu.config.OutputMode; 4] = [.SmartPaste, .TerminalPaste, .DirectType, .CopyOnly]
             if ix < 4u64 {
@@ -454,14 +570,16 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
             let _ = voxblu.config.save_config(rt.cfg)
         }
         .CopySnippet(ix) => {
+            let combo = voxblu.hotkey.active_combo(rt.cfg)
             let s = match ix {
-                0u64 => "bind = SUPER, H, exec, voxblu toggle --launch"
-                1u64 => "bindsym $$mod+h exec voxblu toggle --launch"
-                2u64 => "bind = , F9, exec, voxblu start\nbindr = , F9, exec, voxblu stop"
+                0u64 => voxblu.hotkey.hyprland_conf_snippet(combo, rt.cfg.trigger_mode)
+                1u64 => voxblu.hotkey.hyprland_lua_snippet(combo, rt.cfg.trigger_mode)
+                2u64 => voxblu.hotkey.sway_snippet(combo, rt.cfg.trigger_mode)
+                3u64 => voxblu.hotkey.command_snippet(rt.cfg.trigger_mode)
                 _ => "https://github.com/Vassity/voxblu"
             }
             if voxblu.host.copy_clipboard(s) {
-                rt.status_banner = "Copied snippet to clipboard"
+                rt.status_banner = "Copied to clipboard"
             }
         }
         .HistorySearch(ch) => { let _ = dm.history_query.apply_change(ch) }
@@ -525,6 +643,10 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
             let _ = voxblu.config.save_config(rt.cfg)
             dm.terms_field = ui.TextField {}
             dm.repl_field = ui.TextField {}
+            dm.test_pad = ui.TextField {}
+            rt.hotkey_capturing = false
+            rt.hotkey_last_event = ""
+            rt.hotkey_last_src = ""
             reopen_overlay = true
             rt.status_banner = "Reset configuration to defaults"
         }
@@ -537,14 +659,19 @@ priv fn run_headless_smoke() -> u8 needs { std.sys.Stdio } {
     let cfg = voxblu.config.Config.default_config()
     let pal = voxblu.ui.palette(cfg.app_theme, cfg.accent_theme, cfg.overlay_opacity)
 
-    // Render Dashboard once headlessly
-    let dm = voxblu.ui.DashboardModel { cfg: cfg.clone() }
-    dm.mics.push("default")
-    let dash_app = voxblu.DashApp { model: dm, pending: [] }
-    let dash_win = ui.Window.headless(.Dark)
-    let dash_sc = ui.Scene.open<voxblu.ui.Msg>(256u64, 960.0, 660.0)
-    let _ = dash_sc.step_outline(dash_app, mut dash_win, ui.OutlineText {})
-    dash_sc.close()
+    // Render all 8 Dashboard tabs headlessly
+    let tabs: [voxblu.ui.Tab; 8] = [.Start, .Models, .Audio, .Hotkey, .Overlay, .Dictionary, .History, .Settings]
+    let ti: u64 = 0u64
+    while ti < 8u64 {
+        let dm = voxblu.ui.DashboardModel { tab: tabs[ti], cfg: cfg.clone() }
+        dm.mics.push("default")
+        let dash_app = voxblu.DashApp { model: dm, pending: [] }
+        let dash_win = ui.Window.headless(.Dark)
+        let dash_sc = ui.Scene.open<voxblu.ui.Msg>(256u64, 960.0, 660.0)
+        let _ = dash_sc.step_outline(dash_app, mut dash_win, ui.OutlineText {})
+        dash_sc.close()
+        ti += 1u64
+    }
 
     // Render all 5 overlay presets headlessly
     let presets: [voxblu.config.OverlayPreset; 5] = [.WaveformPill, .FlowingStrands, .LivingDots, .PulseOrb, .RadialHud]
@@ -697,21 +824,29 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
                 match cmd {
                     "toggle" => {
                         match voxblu.state.plan_trigger(rt.dict_state, .Toggle) {
-                            .BeginCapture => { let _ = begin_capture(mut rt) }
-                            .FinishCapture => finish_capture(mut rt)
+                            .BeginCapture => {
+                                rt.test_in_app = false
+                                rt.hotkey_last_src = "Global IPC"
+                                rt.hotkey_last_event = "Global shortcut fired (toggle)"
+                                let _ = begin_capture(mut rt)
+                            }
+                            .FinishCapture => finish_capture(mut rt, mut dash_app.model)
                             .None => ()
                         }
                         voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
                     }
                     "start" => {
                         if voxblu.state.plan_trigger(rt.dict_state, .Start) is .BeginCapture {
+                            rt.test_in_app = false
+                            rt.hotkey_last_src = "Global IPC"
+                            rt.hotkey_last_event = "Global shortcut fired (start)"
                             let _ = begin_capture(mut rt)
                         }
                         voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
                     }
                     "stop" => {
                         if voxblu.state.plan_trigger(rt.dict_state, .Stop) is .FinishCapture {
-                            finish_capture(mut rt)
+                            finish_capture(mut rt, mut dash_app.model)
                         }
                         voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
                     }
@@ -731,7 +866,17 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
             }
         }
 
-        // 2. Capture & stream audio chunks + max-duration safety cap
+        // 2. Capture & stream audio chunks + mic test + max-duration safety cap
+        if rt.mic_test_until_ms > 0i64 {
+            if now >= rt.mic_test_until_ms {
+                stop_mic_test(mut rt)
+            } else {
+                let discard: Vec<f32> = Vec.filled(4000u64, 0.0)
+                let _ = voxblu.host.Host.audio_read(mut discard)
+                voxblu.host.Host.audio_get_meter(mut rt.meter)
+                rt.dirty_dash = true
+            }
+        }
         if rt.dict_state is .Listening || rt.dict_state is .Detecting {
             flush_audio_into_asr(mut rt)
             voxblu.host.Host.audio_get_meter(mut rt.meter)
@@ -739,7 +884,7 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
             let wn = voxblu.host.Host.audio_get_wave_ring(mut wbuf)
             rt.wave_ring = wbuf[0..wn].to_vec()
             if now - rt.rec_start_ms > rt.cfg.max_duration_secs.to_i64() * 1000i64 {
-                finish_capture(mut rt)
+                finish_capture(mut rt, mut dash_app.model)
             }
         }
 
@@ -772,30 +917,20 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
                 let _ = voxblu.host.remove_file(gz_tmp)
                 voxblu.host.Host.dl_reset()
                 if ok_gz {
-                    rt.status_banner = "Downloaded ${rt.dl_label}"
-                    rt.dl_state = 0
-                    if rt.dl_active_kind != "vad" && rt.dl_active_kind != "lid" && rt.dl_active_kind != "para" {
-                        rt.cfg.active_pack = rt.dl_active_kind.clone()
-                        let _ = voxblu.config.save_config(rt.cfg)
-                    }
-                    let _ = reload_active_model(mut rt)
+                    on_download_finished(mut rt)
                 } else {
+                    rt.pending_pack_id = ""
                     rt.dl_state = 4
                     rt.dl_error = "Failed to decompress model archive"
                 }
             } else if snap.state == 3 {
-                rt.status_banner = "Downloaded ${rt.dl_label}"
-                rt.dl_state = 0
-                if rt.dl_active_kind != "vad" && rt.dl_active_kind != "lid" && rt.dl_active_kind != "para" {
-                    rt.cfg.active_pack = rt.dl_active_kind.clone()
-                    let _ = voxblu.config.save_config(rt.cfg)
-                }
-                let _ = reload_active_model(mut rt)
+                on_download_finished(mut rt)
             }
         }
 
         // 5. Poll Dashboard events & process messages
         let need_reopen_ov = false
+        let is_mac = dash_app.model.session_kind == "macos"
         if rt.dash_visible && dash_win.is_open() {
             let ev_buf: [ui.engine.HostEvent; 32] = [ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 }; 32]
             let cnt = dash_win.poll_window(12u64, mut ev_buf, mut dash_sc, ui.OutlineText {})
@@ -809,6 +944,57 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
                     } else {
                         rt.quit = true
                     }
+                } else if rt.hotkey_capturing && ev.kind == ui.engine.EV_KEY {
+                    if ev.a == voxblu.hotkey.KEY_ESCAPE {
+                        rt.hotkey_capturing = false
+                        rt.hotkey_last_event = "Cancelled"
+                    } else if voxblu.hotkey.format_host_key(ev.a, ev.mods, is_mac) is .Some(combo) {
+                        if rt.cfg.trigger_mode is .PushToTalk { rt.cfg.ptt_hotkey = combo.clone() }
+                        else { rt.cfg.hotkey = combo.clone() }
+                        rt.cfg.hotkey_tested = false
+                        rt.hotkey_capturing = false
+                        rt.hotkey_last_event = "Saved ${combo} — press it below to test"
+                        rt.hotkey_last_src = ""
+                        let _ = voxblu.config.save_config(rt.cfg)
+                    } else {
+                        rt.hotkey_last_event = "Add Ctrl, Alt, or Super (or pick F1–F12)"
+                    }
+                    rt.dirty_dash = true
+                } else if !rt.hotkey_capturing
+                    && (dash_app.model.tab is .Start || dash_app.model.tab is .Hotkey)
+                    && ev.kind == ui.engine.EV_KEY
+                    && (ev.mods & ui.engine.MOD_REPEAT) == 0u32
+                    && voxblu.hotkey.matches_host_key(voxblu.hotkey.active_combo(rt.cfg), ev.a, ev.mods, is_mac)
+                {
+                    let combo = voxblu.hotkey.active_combo(rt.cfg)
+                    rt.hotkey_last_src = "In-app key"
+                    rt.hotkey_last_event = "Detected ${combo}!"
+                    if rt.cfg.trigger_mode is .PushToTalk {
+                        if voxblu.state.plan_trigger(rt.dict_state, .Start) is .BeginCapture {
+                            rt.test_in_app = dash_app.model.tab is .Hotkey
+                            let _ = begin_capture(mut rt)
+                        }
+                    } else {
+                        match voxblu.state.plan_trigger(rt.dict_state, .Toggle) {
+                            .BeginCapture => {
+                                rt.test_in_app = dash_app.model.tab is .Hotkey
+                                let _ = begin_capture(mut rt)
+                            }
+                            .FinishCapture => finish_capture(mut rt, mut dash_app.model)
+                            .None => ()
+                        }
+                    }
+                    rt.dirty_dash = true
+                } else if !rt.hotkey_capturing
+                    && (dash_app.model.tab is .Start || dash_app.model.tab is .Hotkey)
+                    && (rt.cfg.trigger_mode is .PushToTalk)
+                    && ev.kind == ui.engine.EV_KEY_UP
+                    && voxblu.hotkey.matches_key_name(voxblu.hotkey.active_combo(rt.cfg), ev.a)
+                {
+                    if voxblu.state.plan_trigger(rt.dict_state, .Stop) is .FinishCapture {
+                        finish_capture(mut rt, mut dash_app.model)
+                    }
+                    rt.dirty_dash = true
                 } else {
                     let _ = ui.engine.route_event_step(mut dash_win, ev, mut dash_sc, mut dash_app)
                     rt.dirty_dash = true
@@ -860,16 +1046,20 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
                 preview_mode: pv
             }
             ov_sc.invalidate()
-            let _ = ov_sc.step_host(ov_app, mut ov_win)
+            let ov_kind = ov_sc.step_host(ov_app, mut ov_win)
+            let _ = ov_win.present(mut ov_sc, ov_kind, true)
         }
 
         // 7. Render Dashboard frame when visible & animating/dirty
-        let animating = rt.dash_visible && (dash_app.model.tab is .Home || dash_app.model.tab is .Overlay || rt.dl_state > 0 || !(rt.dict_state is .Idle))
+        let animating = rt.dash_visible && (dash_app.model.tab is .Start || dash_app.model.tab is .Overlay || rt.dl_state > 0 || rt.mic_test_until_ms > 0i64 || !(rt.dict_state is .Idle))
         if rt.dash_visible && dash_win.is_open() && (rt.dirty_dash || animating) {
             sync_dashboard_model(mut dash_app.model, rt, ov_layer)
             dash_sc.invalidate()
-            let _ = dash_sc.step_host(dash_app, mut dash_win)
-            rt.dirty_dash = false
+            let dash_kind = dash_sc.step_host(dash_app, mut dash_win)
+            let dash_us = dash_win.present(mut dash_sc, dash_kind, animating)
+            if dash_us > 0u64 {
+                rt.dirty_dash = false
+            }
         }
     }
     0u8

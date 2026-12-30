@@ -22,6 +22,11 @@ pub struct ModelPack {
     pub local_file: str
     pub gz_name: str
     pub size_mb: str
+    pub badge: str
+    pub speed: str
+    pub accuracy: str
+    pub best_for: str
+    pub recommended: bool
     pub summary: str
 }
 
@@ -30,6 +35,7 @@ pub struct PlannedEngine {
     pub title: str
     pub size_hint: str
     pub license: str
+    pub best_for: str
     pub highlight: str
 }
 
@@ -46,7 +52,12 @@ pub fn curated_packs() -> Vec<voxblu.models.ModelPack> {
             local_file: "en-es-it-pt.tzf"
             gz_name: "en-es-it-pt.tzf.gz"
             size_mb: "32.2 MB"
-            summary: "Recommended default · punctuation, caps & timestamps"
+            badge: "Best Default"
+            speed: "Very Fast"
+            accuracy: "High"
+            best_for: "Daily English & Romance"
+            recommended: true
+            summary: "Auto-punctuation · CPU only"
         },
         ModelPack {
             id: "en-ru-uk"
@@ -55,7 +66,12 @@ pub fn curated_packs() -> Vec<voxblu.models.ModelPack> {
             local_file: "en-ru-uk.tzf"
             gz_name: "en-ru-uk.tzf.gz"
             size_mb: "33.4 MB"
-            summary: "High-accuracy Slavic + English pack"
+            badge: "Popular"
+            speed: "Very Fast"
+            accuracy: "High"
+            best_for: "English & Slavic"
+            recommended: false
+            summary: "Bilingual EN + Cyrillic"
         },
         ModelPack {
             id: "fr-de"
@@ -64,7 +80,12 @@ pub fn curated_packs() -> Vec<voxblu.models.ModelPack> {
             local_file: "fr-de.tzf"
             gz_name: "fr-de.tzf.gz"
             size_mb: "32.3 MB"
-            summary: "Western European bilingual pack"
+            badge: ""
+            speed: "Very Fast"
+            accuracy: "High"
+            best_for: "French & German"
+            recommended: false
+            summary: "Western Europe bilingual"
         },
         ModelPack {
             id: "nl-sv-no-da-is-af"
@@ -73,7 +94,12 @@ pub fn curated_packs() -> Vec<voxblu.models.ModelPack> {
             local_file: "nl-sv-no-da-is-af.tzf"
             gz_name: "nl-sv-no-da-is-af.tzf.gz"
             size_mb: "38.3 MB"
-            summary: "Nordic & Dutch family pack"
+            badge: ""
+            speed: "Fast"
+            accuracy: "High"
+            best_for: "Nordic & Dutch"
+            recommended: false
+            summary: "6-language regional pack"
         },
         ModelPack {
             id: "pl-cs-sk"
@@ -82,7 +108,12 @@ pub fn curated_packs() -> Vec<voxblu.models.ModelPack> {
             local_file: "pl-cs-sk.tzf"
             gz_name: "pl-cs-sk.tzf.gz"
             size_mb: "31.8 MB"
-            summary: "Central European pack"
+            badge: ""
+            speed: "Very Fast"
+            accuracy: "High"
+            best_for: "Central Europe"
+            recommended: false
+            summary: "West Slavic trio"
         },
         ModelPack {
             id: "ja"
@@ -91,7 +122,12 @@ pub fn curated_packs() -> Vec<voxblu.models.ModelPack> {
             local_file: "ja.tzf"
             gz_name: "ja.tzf.gz"
             size_mb: "38.8 MB"
-            summary: "Kanji + Kana output"
+            badge: ""
+            speed: "Fast"
+            accuracy: "High"
+            best_for: "Japanese"
+            recommended: false
+            summary: "Kanji + Kana"
         },
         ModelPack {
             id: "ko"
@@ -100,7 +136,12 @@ pub fn curated_packs() -> Vec<voxblu.models.ModelPack> {
             local_file: "ko.tzf"
             gz_name: "ko.tzf.gz"
             size_mb: "37.8 MB"
-            summary: "Dedicated Korean INT4 model"
+            badge: ""
+            speed: "Fast"
+            accuracy: "High"
+            best_for: "Korean"
+            recommended: false
+            summary: "Dedicated Hangul INT4"
         },
         ModelPack {
             id: "zh"
@@ -109,7 +150,12 @@ pub fn curated_packs() -> Vec<voxblu.models.ModelPack> {
             local_file: "zh.tzf"
             gz_name: "zh.tzf.gz"
             size_mb: "37.2 MB"
-            summary: "Simplified/Traditional CJK punctuation"
+            badge: ""
+            speed: "Fast"
+            accuracy: "High"
+            best_for: "Mandarin Chinese"
+            recommended: false
+            summary: "CJK punctuation"
         },
         ModelPack {
             id: "ar"
@@ -118,7 +164,12 @@ pub fn curated_packs() -> Vec<voxblu.models.ModelPack> {
             local_file: "ar.tzf"
             gz_name: "ar.tzf.gz"
             size_mb: "31.3 MB"
-            summary: "Dedicated Arabic INT4 model"
+            badge: ""
+            speed: "Very Fast"
+            accuracy: "High"
+            best_for: "Arabic"
+            recommended: false
+            summary: "Dedicated Arabic INT4"
         },
         ModelPack {
             id: "hi-mr-ur"
@@ -127,7 +178,12 @@ pub fn curated_packs() -> Vec<voxblu.models.ModelPack> {
             local_file: "hi-mr-ur.tzf"
             gz_name: "hi-mr-ur.tzf.gz"
             size_mb: "31.8 MB"
-            summary: "South Asian trio pack"
+            badge: ""
+            speed: "Very Fast"
+            accuracy: "High"
+            best_for: "South Asia"
+            recommended: false
+            summary: "Hindi, Marathi & Urdu"
         },
         ModelPack {
             id: "tr-az"
@@ -136,7 +192,12 @@ pub fn curated_packs() -> Vec<voxblu.models.ModelPack> {
             local_file: "tr-az.tzf"
             gz_name: "tr-az.tzf.gz"
             size_mb: "31.3 MB"
-            summary: "Turkic bilingual pack"
+            badge: ""
+            speed: "Very Fast"
+            accuracy: "High"
+            best_for: "Turkish & Azeri"
+            recommended: false
+            summary: "Turkic bilingual"
         },
         ModelPack {
             id: "id-ms"
@@ -145,7 +206,12 @@ pub fn curated_packs() -> Vec<voxblu.models.ModelPack> {
             local_file: "id-ms.tzf"
             gz_name: "id-ms.tzf.gz"
             size_mb: "31.3 MB"
-            summary: "Southeast Asian bilingual pack"
+            badge: ""
+            speed: "Very Fast"
+            accuracy: "High"
+            best_for: "Southeast Asia"
+            recommended: false
+            summary: "Indonesian & Malay"
         },
         ModelPack {
             id: "vi"
@@ -154,9 +220,24 @@ pub fn curated_packs() -> Vec<voxblu.models.ModelPack> {
             local_file: "vi.tzf"
             gz_name: "vi.tzf.gz"
             size_mb: "36.8 MB"
-            summary: "Dedicated Vietnamese model"
+            badge: ""
+            speed: "Fast"
+            accuracy: "High"
+            best_for: "Vietnamese"
+            recommended: false
+            summary: "Dedicated Vietnamese"
         },
     ]
+}
+
+pub fn recommended_pack_index() -> u64 {
+    let packs = curated_packs()
+    let i: u64 = 0u64
+    for p in packs {
+        if p.recommended { return i }
+        i += 1u64
+    }
+    0u64
 }
 
 pub fn find_pack(id: str) -> Option<voxblu.models.ModelPack> {
@@ -172,23 +253,26 @@ pub fn planned_v1_1_engines() -> Vec<voxblu.models.PlannedEngine> {
         PlannedEngine {
             id: "qwen3-asr-1.7b"
             title: "Qwen3-ASR 1.7B"
-            size_hint: "~1.2 GB (GGUF)"
+            size_hint: "~1.2 GB"
             license: "Apache 2.0"
-            highlight: "Top open-weight accuracy · 52 languages & dialects · GPU optional"
+            best_for: "Best Accuracy"
+            highlight: "52 languages & dialects · GPU optional"
         },
         PlannedEngine {
             id: "whisper-large-v3-turbo"
             title: "Whisper Large v3 Turbo"
             size_hint: "~574 MB–1.6 GB"
             license: "MIT"
-            highlight: "Noisy rooms & broad multilingual fallback via Vulkan / CUDA"
+            best_for: "Best for Noise"
+            highlight: "Multilingual fallback · Vulkan / CUDA"
         },
         PlannedEngine {
             id: "parakeet-tdt-0.6b-v3"
             title: "Parakeet TDT 0.6B v3"
-            size_hint: "~650 MB (ONNX)"
+            size_hint: "~650 MB"
             license: "CC-BY 4.0"
-            highlight: "Fast 25 European languages pack with high throughput"
+            best_for: "Fastest EU"
+            highlight: "25 European languages · high speed"
         },
     ]
 }

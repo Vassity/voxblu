@@ -65,6 +65,9 @@ pub struct Config {
     pub low_cpu: bool = false
     pub max_duration_secs: u32 = 120u32
     pub trigger_mode: voxblu.config.TriggerMode = .Toggle
+    pub hotkey: str = "Super+H"
+    pub ptt_hotkey: str = "F9"
+    pub hotkey_tested: bool = false
     pub output_mode: voxblu.config.OutputMode = .SmartPaste
     pub paste_delay_ms: i32 = 30
     pub restore_clipboard: bool = true
@@ -282,6 +285,9 @@ pub fn Config.to_toml(c: voxblu.config.Config) -> str {
         "low_cpu = ${if c.low_cpu { "true" } else { "false" }}",
         "max_duration_secs = ${c.max_duration_secs}",
         "trigger_mode = \"${trigger_id(c.trigger_mode)}\"",
+        "hotkey = \"${esc(c.hotkey)}\"",
+        "ptt_hotkey = \"${esc(c.ptt_hotkey)}\"",
+        "hotkey_tested = ${if c.hotkey_tested { "true" } else { "false" }}",
         "output_mode = \"${output_mode_id(c.output_mode)}\"",
         "paste_delay_ms = ${c.paste_delay_ms}",
         "restore_clipboard = ${if c.restore_clipboard { "true" } else { "false" }}",
@@ -329,6 +335,15 @@ pub fn Config.from_toml(text: str) -> voxblu.config.Config {
                 }
             }
             "trigger_mode" => c.trigger_mode = parse_trigger(unesc(val))
+            "hotkey" => {
+                let hk = unesc(val).trim()
+                if !hk.is_empty() { c.hotkey = hk.clone() }
+            }
+            "ptt_hotkey" => {
+                let hk = unesc(val).trim()
+                if !hk.is_empty() { c.ptt_hotkey = hk.clone() }
+            }
+            "hotkey_tested" => c.hotkey_tested = parse_bool(val, c.hotkey_tested)
             "output_mode" => c.output_mode = parse_output_mode(unesc(val))
             "paste_delay_ms" => {
                 let parsed_i: Option<i64> = try { std.num.parse_i64(val)? }
