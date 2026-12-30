@@ -968,13 +968,14 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
                 {
                     let combo = voxblu.hotkey.active_combo(rt.cfg)
                     rt.hotkey_last_src = "In-app key"
-                    rt.hotkey_last_event = "Detected ${combo}!"
-                    if rt.cfg.trigger_mode is .PushToTalk {
-                        if voxblu.state.plan_trigger(rt.dict_state, .Start) is .BeginCapture {
-                            rt.test_in_app = dash_app.model.tab is .Hotkey
-                            let _ = begin_capture(mut rt)
-                        }
+                    rt.hotkey_last_event = if rt.cfg.trigger_mode is .PushToTalk && !is_mac {
+                        "Detected ${combo}! (Tap again to stop in-app; global PTT uses key-release)"
                     } else {
+                        "Detected ${combo}!"
+                    }
+                    // Linux Wayland pkg/ui does not emit EV_KEY_UP, so let a second press stop PTT tests inside the window.
+                    let in_app_toggle = !(rt.cfg.trigger_mode is .PushToTalk) || !is_mac
+                    if in_app_toggle {
                         match voxblu.state.plan_trigger(rt.dict_state, .Toggle) {
                             .BeginCapture => {
                                 rt.test_in_app = dash_app.model.tab is .Hotkey
@@ -982,6 +983,11 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
                             }
                             .FinishCapture => finish_capture(mut rt, mut dash_app.model)
                             .None => ()
+                        }
+                    } else {
+                        if voxblu.state.plan_trigger(rt.dict_state, .Start) is .BeginCapture {
+                            rt.test_in_app = dash_app.model.tab is .Hotkey
+                            let _ = begin_capture(mut rt)
                         }
                     }
                     rt.dirty_dash = true

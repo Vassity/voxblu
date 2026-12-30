@@ -215,13 +215,42 @@ pub fn hyprland_conf_snippet(combo: str, mode: voxblu.config.TriggerMode) -> str
     }
 }
 
+priv fn hypr_lua_combo(combo: str) -> str {
+    let parts: Vec<str> = []
+    let caps = split_keycaps(combo)
+    let i: u64 = 0u64
+    while i + 1u64 < caps.len() {
+        let m = norm_lower(caps[i])
+        if m == "super" || m == "cmd" || m == "meta" { parts.push("SUPER") }
+        else if m == "ctrl" || m == "control" { parts.push("CTRL") }
+        else if m == "alt" || m == "opt" { parts.push("ALT") }
+        else if m == "shift" { parts.push("SHIFT") }
+        i += 1u64
+    }
+    let key = caps[caps.len() - 1u64]
+    let lk = norm_lower(key)
+    let k_out = if lk == "space" { "SPACE" }
+        else if lk == "enter" { "Return" }
+        else if lk == "tab" { "Tab" }
+        else if lk == "backspace" { "BackSpace" }
+        else if lk == "delete" { "Delete" }
+        else if lk.len() == 1u64 {
+            let b = key.byte(0u64)
+            let ub = if b >= 97u8 && b <= 122u8 { b - 32u8 } else { b }
+            let arr: [u8; 1] = [ub]
+            let parsed: Option<str> = try { std.text.from_utf8_slice(arr)? }
+            parsed ?? key.clone()
+        } else { key.clone() }
+    parts.push(k_out)
+    std.text.join(parts, " + ")
+}
+
 /// Generates a Hyprland Lua config binding (`~/.config/hypr/bindings.lua`) for the chosen combo & mode.
 pub fn hyprland_lua_snippet(combo: str, mode: voxblu.config.TriggerMode) -> str {
-    let (mods, key) = hypr_mods(combo)
-    let m_part = if mods.is_empty() { "" } else { mods }
+    let keys = hypr_lua_combo(combo)
     match mode {
-        .Toggle => "hl.bind(\"${m_part}, ${key}\", hl.exec(\"voxblu toggle --launch\"))"
-        .PushToTalk => "hl.bind(\"${m_part}, ${key}\", hl.exec(\"voxblu start\"))\nhl.bind(\"${m_part}, ${key}\", hl.exec(\"voxblu stop\"), { release = true })"
+        .Toggle => "hl.bind(\"${keys}\", hl.dsp.exec_cmd(\"voxblu toggle --launch\"), { description = \"VoxBlu toggle\" })"
+        .PushToTalk => "hl.bind(\"${keys}\", hl.dsp.exec_cmd(\"voxblu start\"), { description = \"VoxBlu start\" })\nhl.bind(\"${keys}\", hl.dsp.exec_cmd(\"voxblu stop\"), { release = true, ignore_mods = true, transparent = true, non_consuming = true, description = \"VoxBlu stop\" })"
     }
 }
 
