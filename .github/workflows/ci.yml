@@ -6,14 +6,21 @@ on:
   pull_request:
 
 jobs:
-  checks:
+  privacy-and-web:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-
       - name: Privacy audit
         run: ./scripts/privacy-audit.sh
+      - name: Validate website JS and SVGs
+        run: |
+          node --check site/app.js
+          python3 -c "import xml.etree.ElementTree as ET, glob; [ET.parse(p) for p in glob.glob('docs/assets/*.svg') + glob.glob('site/assets/*.svg')]; print('SVGs OK')"
 
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
       - name: Install system dev packages
         run: |
           sudo apt-get update
@@ -22,7 +29,6 @@ jobs:
             libwayland-dev libxcb1-dev libxkbcommon-dev \
             libfreetype-dev libharfbuzz-dev libfontconfig1-dev \
             pkg-config curl ca-certificates
-
       - name: Build and run C host shim tests
         run: |
           mkdir -p build
@@ -31,17 +37,14 @@ jobs:
             -Inative $(pkg-config --cflags --libs alsa libcurl zlib) -lpthread -lm \
             -o build/tests_shim
           ./build/tests_shim
-
-      - name: Install Rust toolchain & build libtinyasr.a
-        uses: dtolnay/rust-toolchain@stable
-      - run: ./scripts/build-tinyasr.sh
-
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build libtinyasr.a
+        run: ./scripts/build-tinyasr.sh
       - name: Install Blood 0.0.28
         run: |
           curl -fsSL https://blood-lang.org/install.sh | sh
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-
-      - name: Blood check, test, and CLI build
+      - name: Blood check, test, and build
         run: |
           blood pkg lock
           blood check
@@ -49,7 +52,42 @@ jobs:
           blood build voxblu.main -o build/voxblu
           ./build/voxblu --headless-smoke
 
-      - name: Validate website JS and SVGs
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build libtinyasr.a
+        run: ./scripts/build-tinyasr.sh
+      - name: Install Blood 0.0.28
         run: |
-          node --check site/app.js
-          python3 -c "import xml.etree.ElementTree as ET, glob; [ET.parse(p) for p in glob.glob('docs/assets/*.svg') + glob.glob('site/assets/*.svg')]; print('SVGs OK')"
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Blood check, test, and build (Metal)
+        run: |
+          blood pkg lock
+          blood check
+          blood test
+          blood build voxblu.main -o build/voxblu
+          ./build/voxblu --headless-smoke
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build tinyasr.lib
+        shell: pwsh
+        run: ./scripts/build-tinyasr.ps1
+      - name: Install Blood 0.0.28
+        shell: pwsh
+        run: |
+          irm https://blood-lang.org/install.ps1 | iex
+          echo "$env:USERPROFILE\.blood\bin" >> $env:GITHUB_PATH
+      - name: Blood check and build (D3D12)
+        shell: pwsh
+        run: |
+          blood pkg lock
+          blood check
+          blood build voxblu.main -o build/voxblu.exe
+          ./build/voxblu.exe --headless-smoke

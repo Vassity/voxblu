@@ -49,8 +49,10 @@ int voxblu_ipc_listen(void) {
     }
     unlink(path);
 
-    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0);
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0) return -1;
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags >= 0) fcntl(fd, F_SETFL, flags | O_NONBLOCK);
 
     struct sockaddr_un addr;
     memset(&addr, 0, sizeof(addr));

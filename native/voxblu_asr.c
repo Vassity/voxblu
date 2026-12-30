@@ -6,19 +6,29 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 struct VoxbluAsr {
     tinyasr_models *models;
     TinylidModel *lid;
     tinyasr_session *session;
 };
-
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+static double mono_clock_sec(void) {
+    LARGE_INTEGER freq, counter;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&counter);
+    return freq.QuadPart > 0 ? (double)counter.QuadPart / (double)freq.QuadPart : 0.0;
+}
+#else
+#include <time.h>
 static double mono_clock_sec(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
+#endif
 
 VoxbluAsr *voxblu_asr_new(void) {
     return (VoxbluAsr *)calloc(1, sizeof(VoxbluAsr));

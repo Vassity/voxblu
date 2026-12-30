@@ -612,7 +612,7 @@ priv fn print_help() needs { std.sys.Stdio } {
     println_out("VoxBlu v1.0.0 — offline speech-to-text powered by TinyASR & Blood\n\nUsage:\n  voxblu                     Open Dashboard (or focus running instance)\n  voxblu daemon              Start headless in background for hotkeys\n  voxblu show                Show Dashboard on running instance\n  voxblu toggle [--launch]   Toggle dictation recording\n  voxblu start               Start recording (push-to-talk press)\n  voxblu stop                Stop recording & paste (push-to-talk release)\n  voxblu status              Print current state\n  voxblu quit                Stop running instance cleanly\n  voxblu transcribe <wav>    Transcribe a WAV file offline [--lang xx]\n  voxblu --headless-smoke    Verify dashboard & overlay render headlessly")
 }
 
-priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowHost, ui.WaylandHost, std.sys.Stdio } {
+priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowHost, ui.WaylandHost, std.sys.Stdio, std.sys.Fs } {
     let srv_fd = voxblu.host.Host.ipc_listen()
     if srv_fd == -2 {
         // Another instance is already running
@@ -759,14 +759,31 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
             rt.status_note = ""
         }
 
-        // 4. Poll background HTTPS model download
+        // 4. Poll background HTTPS model download (state 5 = Windows WinHTTP finished raw .gz; extract via Blood std.compress.gzip)
         if rt.dl_state == 1 || rt.dl_state == 2 {
             let snap = voxblu.models.poll_download()
             rt.dl_state = snap.state
             rt.dl_pct = voxblu.models.download_pct(snap)
             rt.dl_error = snap.error
             rt.dirty_dash = true
-            if snap.state == 3 {
+            if snap.state == 5 {
+                let gz_tmp = "${snap.dest}.dl.tmp"
+                let ok_gz = voxblu.models.extract_gzip_pure(gz_tmp, snap.dest)
+                let _ = voxblu.host.remove_file(gz_tmp)
+                voxblu.host.Host.dl_reset()
+                if ok_gz {
+                    rt.status_banner = "Downloaded ${rt.dl_label}"
+                    rt.dl_state = 0
+                    if rt.dl_active_kind != "vad" && rt.dl_active_kind != "lid" && rt.dl_active_kind != "para" {
+                        rt.cfg.active_pack = rt.dl_active_kind.clone()
+                        let _ = voxblu.config.save_config(rt.cfg)
+                    }
+                    let _ = reload_active_model(mut rt)
+                } else {
+                    rt.dl_state = 4
+                    rt.dl_error = "Failed to decompress model archive"
+                }
+            } else if snap.state == 3 {
                 rt.status_banner = "Downloaded ${rt.dl_label}"
                 rt.dl_state = 0
                 if rt.dl_active_kind != "vad" && rt.dl_active_kind != "lid" && rt.dl_active_kind != "para" {
@@ -858,7 +875,7 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
     0u8
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
     provide { voxblu.host.Host, ui.WindowHost, ui.WaylandHost } {
         let args = std.os.args()
         if args.is_empty() {

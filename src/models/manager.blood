@@ -60,3 +60,26 @@ pub fn download_pct(s: voxblu.models.DlSnapshot) -> f32 {
     if s.bytes_total == 0u64 { return 0.0 }
     std.num.clamp(s.bytes_done.to_f64().to_f32() / s.bytes_total.to_f64().to_f32(), 0.0, 1.0)
 }
+
+/// Pure-Blood streaming gzip extractor used by the zero-dependency Windows WinHTTP downloader.
+pub fn extract_gzip_pure(src_gz: str, dst_path: str) -> bool needs { std.sys.Fs } {
+    let raw_res: Option<Vec<u8>> = try { std.sys.Fs.read(src_gz)? }
+    let .Some(raw) = raw_res else { return false }
+    let dec = std.compress.gzip.Decoder.new()
+    let out: Vec<u8> = []
+    let off: u64 = 0u64
+    let step: u64 = 65536u64
+    while off < raw.len() {
+        let end = std.num.min(raw.len(), off + step)
+        let r: Option<(u64, u64)> = try { dec.push_bounded(raw[off..end], 67108864u64, mut out)? }
+        if r is .None { return false }
+        off = end
+    }
+    let fin: Option<u64> = try { dec.finish(mut out)? }
+    if fin is .None || out.is_empty() { return false }
+    let tmp = "${dst_path}.extract.tmp"
+    let wr: Option<()> = try { std.sys.Fs.write(tmp, out)? }
+    if wr is .None { return false }
+    let ok_move: Option<()> = try { std.sys.Fs.rename(tmp, dst_path)? }
+    ok_move is .Some(_)
+}

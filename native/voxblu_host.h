@@ -77,6 +77,7 @@ int voxblu_gunzip_file(const char *src_gz, const char *dst_path, char *err, size
 int voxblu_dl_start(const char *url, const char *dest_path);
 void voxblu_dl_status(VoxbluDlStatus *out);
 void voxblu_dl_cancel(void);
+void voxblu_dl_reset(void);
 
 /* ---- Safe TinyASR / TinyLID handle bridge ---- */
 typedef struct VoxbluAsr VoxbluAsr;

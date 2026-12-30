@@ -3,6 +3,12 @@ Package {
     version: "1.0.0"
     toolchain: "0.0.28"
     entry: "voxblu.main"
+    windows: Windows {
+        product: "VoxBlu"
+        description: "Fast, offline speech-to-text built in Blood"
+        company: "Vassity"
+        copyright: "Copyright (c) 2026 Vassity (MIT)"
+    }
     ffi: Ffi {
         symbols: [
             "voxblu_*"
@@ -21,6 +27,39 @@ Package {
             ]
             c_flags: ["-std=c23", "-Wall", "-Wextra", "-O2"]
             libs: ["asound", "curl", "z", "pthread", "m", "dl", "tinyasr"]
+            lib_dirs: ["build/tinyasr"]
+        }
+        macos: Link {
+            c_sources: [
+                "native/voxblu_audio_mac.c",
+                "native/voxblu_inject_mac.c",
+                "native/voxblu_ipc.c",
+                "native/voxblu_dl.c",
+                "native/voxblu_asr.c"
+            ]
+            include_dirs: [
+                "native",
+                "build/tinyasr/include"
+            ]
+            c_flags: ["-std=c23", "-Wall", "-Wextra", "-O2"]
+            libs: ["curl", "z", "pthread", "m", "tinyasr"]
+            lib_dirs: ["build/tinyasr"]
+            frameworks: ["AudioToolbox", "CoreAudio", "ApplicationServices", "CoreFoundation"]
+        }
+        windows: Link {
+            c_sources: [
+                "native/voxblu_audio_win.c",
+                "native/voxblu_inject_win.c",
+                "native/voxblu_ipc_win.c",
+                "native/voxblu_dl_win.c",
+                "native/voxblu_asr.c"
+            ]
+            include_dirs: [
+                "native",
+                "build/tinyasr/include"
+            ]
+            c_flags: ["-std=c23", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-O2"]
+            libs: ["winmm", "winhttp", "user32", "advapi32", "ws2_32", "userenv", "ntdll", "bcrypt", "tinyasr"]
             lib_dirs: ["build/tinyasr"]
         }
     }

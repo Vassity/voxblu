@@ -323,3 +323,9 @@ void voxblu_dl_cancel(void) {
     g_dl.cancel = 1;
     pthread_mutex_unlock(&g_dl.mu);
 }
+
+void voxblu_dl_reset(void) {
+    pthread_mutex_lock(&g_dl.mu);
+    if (g_dl.state == 3 || g_dl.state == 4 || g_dl.state == 5) g_dl.state = 0;
+    pthread_mutex_unlock(&g_dl.mu);
+}

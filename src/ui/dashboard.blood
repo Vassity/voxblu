@@ -582,6 +582,10 @@ priv fn draw_hotkeys_tab(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.M
         }
         if m.session_kind == "wayland-gnome" {
             v.text("gn-note", "Note: GNOME Wayland lacks wlr-layer-shell & virtual-keyboard. VoxBlu runs toggle-only with clipboard fallback unless ydotool is installed.", v.style(ui.Style { color: .Some(pal.warn), font: ui.Font.aligned(12.0, 0u8, .Left) }))
+        } else if m.session_kind == "macos" {
+            v.text("mac-note", "macOS: Uses CoreAudio + Metal + pbcopy/CGEvent. Grant Microphone & Accessibility permissions to enable auto-paste.", v.style(ui.Style { color: .Some(pal.muted), font: ui.Font.aligned(12.0, 0u8, .Left) }))
+        } else if m.session_kind == "windows" {
+            v.text("win-note", "Windows: Uses winmm + Direct3D 12 + native Win32 Clipboard/SendInput. Zero external tools required.", v.style(ui.Style { color: .Some(pal.muted), font: ui.Font.aligned(12.0, 0u8, .Left) }))
         }
     }
 

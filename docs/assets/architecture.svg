@@ -53,6 +53,6 @@
   </g>
 
   <text x="48" y="250" fill="#64748B" font-family="ui-monospace, monospace" font-size="11.5">
-    libtinyasr.a (Apache-2.0) · silero_vad.onnx · tinypar.tpar · wgpu-native v29 · clipboard saved &amp; restored via wl-copy / wtype
+    Linux (ALSA/Wayland/Vulkan) · macOS (CoreAudio/Metal/CGEvent) · Windows (winmm/D3D12/SendInput) · libtinyasr.a (Apache-2.0)
   </text>
 </svg>

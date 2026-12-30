@@ -74,6 +74,7 @@ pub extern service Host {
     fn dl_start(url: std.ffi.CStr, dest_path: std.ffi.CStr) -> i32 = "voxblu_dl_start"
     fn dl_status(mut out: voxblu.host.DlStatusRaw) = "voxblu_dl_status"
     fn dl_cancel() = "voxblu_dl_cancel"
+    fn dl_reset() = "voxblu_dl_reset"
 
     // TinyASR / TinyLID bridge
     fn asr_new() -> Option<voxblu.host.AsrPtr> = "voxblu_asr_new"

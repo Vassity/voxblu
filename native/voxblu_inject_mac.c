@@ -1,0 +1,160 @@
+#define _POSIX_C_SOURCE 200809L
+#include "voxblu_host.h"
+
+#include <ApplicationServices/ApplicationServices.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+int voxblu_env_session_kind(char *out, size_t cap) {
+    if (!out || cap == 0) return -1;
+    int n = snprintf(out, cap, "macos");
+    return (n > 0 && (size_t)n < cap) ? 0 : -1;
+}
+
+int voxblu_env_has_tool(const char *name) {
+    if (!name || !name[0]) return 0;
+    if (strcmp(name, "pbcopy") == 0 || strcmp(name, "pbpaste") == 0) return 1;
+    if (strcmp(name, "cgevent") == 0) return AXIsProcessTrusted() ? 1 : 0;
+    return 0;
+}
+
+static int run_pipe_in(char *const argv[], const char *input) {
+    int pfd[2];
+    if (pipe(pfd) != 0) return -1;
+    pid_t pid = fork();
+    if (pid < 0) { close(pfd[0]); close(pfd[1]); return -1; }
+    if (pid == 0) {
+        dup2(pfd[0], STDIN_FILENO);
+        close(pfd[0]); close(pfd[1]);
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    close(pfd[0]);
+    if (input && input[0]) {
+        size_t left = strlen(input);
+        const char *cur = input;
+        while (left > 0) {
+            ssize_t w = write(pfd[1], cur, left);
+            if (w < 0) { if (errno == EINTR) continue; break; }
+            cur += w; left -= (size_t)w;
+        }
+    }
+    close(pfd[1]);
+    int st = 0;
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    return (WIFEXITED(st) && WEXITSTATUS(st) == 0) ? 0 : -1;
+}
+
+static int run_pipe_out(char *const argv[], char *out, size_t cap) {
+    int pfd[2];
+    if (pipe(pfd) != 0) return -1;
+    pid_t pid = fork();
+    if (pid < 0) { close(pfd[0]); close(pfd[1]); return -1; }
+    if (pid == 0) {
+        dup2(pfd[1], STDOUT_FILENO);
+        close(pfd[0]); close(pfd[1]);
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    close(pfd[1]);
+    size_t pos = 0;
+    while (pos + 1 < cap) {
+        ssize_t r = read(pfd[0], out + pos, cap - 1 - pos);
+        if (r < 0) { if (errno == EINTR) continue; break; }
+        if (r == 0) break;
+        pos += (size_t)r;
+    }
+    out[pos] = '\0';
+    close(pfd[0]);
+    int st = 0;
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    return (WIFEXITED(st) && WEXITSTATUS(st) == 0) ? (int)pos : -1;
+}
+
+int voxblu_clipboard_set(const char *text) {
+    char *argv[] = { "/usr/bin/pbcopy", NULL };
+    return run_pipe_in(argv, text ? text : "");
+}
+
+int voxblu_clipboard_get(char *out, size_t cap) {
+    if (!out || cap == 0) return -1;
+    char *argv[] = { "/usr/bin/pbpaste", NULL };
+    return run_pipe_out(argv, out, cap);
+}
+
+static int send_cmd_v(void) {
+    if (!AXIsProcessTrusted()) return -1;
+    CGEventSourceRef src = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+    if (!src) return -1;
+    CGEventRef down = CGEventCreateKeyboardEvent(src, (CGKeyCode)9, true);  /* kVK_ANSI_V = 9 */
+    CGEventRef up = CGEventCreateKeyboardEvent(src, (CGKeyCode)9, false);
+    if (!down || !up) {
+        if (down) CFRelease(down);
+        if (up) CFRelease(up);
+        CFRelease(src);
+        return -1;
+    }
+    CGEventSetFlags(down, kCGEventFlagMaskCommand);
+    CGEventSetFlags(up, kCGEventFlagMaskCommand);
+    CGEventPost(kCGAnnotatedSessionEventTap, down);
+    CGEventPost(kCGAnnotatedSessionEventTap, up);
+    CFRelease(down);
+    CFRelease(up);
+    CFRelease(src);
+    return 0;
+}
+
+int voxblu_output_text(const char *text,
+                       int32_t mode,
+                       int32_t paste_delay_ms,
+                       int32_t restore_clipboard,
+                       char *status_out,
+                       size_t status_cap) {
+    if (!text || !text[0]) {
+        if (status_out && status_cap) snprintf(status_out, status_cap, "No speech detected");
+        return 0;
+    }
+    if (paste_delay_ms < 0) paste_delay_ms = 0;
+    if (paste_delay_ms > 1000) paste_delay_ms = 1000;
+
+    char *saved = NULL;
+    int had_saved = 0;
+    if (mode != 3 && restore_clipboard) {
+        saved = (char *)malloc(65536);
+        if (saved && voxblu_clipboard_get(saved, 65536) >= 0) had_saved = 1;
+    }
+
+    if (voxblu_clipboard_set(text) != 0) {
+        free(saved);
+        if (status_out && status_cap) snprintf(status_out, status_cap, "Clipboard copy failed");
+        return -1;
+    }
+
+    if (mode == 3) {
+        free(saved);
+        if (status_out && status_cap) snprintf(status_out, status_cap, "Copied");
+        return 0;
+    }
+
+    voxblu_sleep_ms((uint32_t)paste_delay_ms);
+    if (send_cmd_v() == 0) {
+        if (restore_clipboard && had_saved && saved) {
+            voxblu_sleep_ms(180);
+            voxblu_clipboard_set(saved);
+        }
+        free(saved);
+        if (status_out && status_cap) snprintf(status_out, status_cap, "Pasted");
+        return 0;
+    }
+
+    free(saved);
+    if (status_out && status_cap) {
+        snprintf(status_out, status_cap, "Copied (grant Accessibility permission to auto-paste)");
+    }
+    return 0;
+}

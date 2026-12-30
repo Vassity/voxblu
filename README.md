@@ -89,38 +89,52 @@ Published TinyASR English FLEURS WER is **~7.8%** (Russian **5.1%**, Ukrainian *
 
 ## Install & Build
 
-### Compositor Support (v1.0)
-- **Full support:** wlroots Wayland (**Hyprland**, **Sway**, River, Niri), **KDE Wayland**, and **X11** (install `wl-clipboard` + `wtype` on Wayland, or `xclip` + `xdotool` on X11).
-- **Degraded on GNOME Wayland:** Mutter does not support `zwlr_layer_shell_v1` or `zwp_virtual_keyboard_manager_v1` and lacks native key-release binds. VoxBlu runs toggle-only with clipboard fallback (or optional `ydotool` if configured).
+### Platform Support Matrix
 
-### Build from Source (Linux x86-64)
+| Platform | GPU Renderer | Audio Capture | Auto-Paste / Typing | IPC | Status |
+| --- | --- | --- | --- | --- | --- |
+| **Linux (Hyprland / Sway / River / Niri / KDE Wayland)** | Vulkan (`wgpu-native`) + `zwlr_layer_shell_v1` | ALSA / PipeWire | `wl-copy` + `wtype` | Unix socket | **Verified** |
+| **Linux (X11)** | Vulkan (`wgpu-native`) | ALSA / PipeWire | `xclip` + `xdotool` | Unix socket | Supported |
+| **Linux (GNOME Wayland)** | Vulkan (`wgpu-native`) | ALSA / PipeWire | Copy-only (or `ydotool`) | Unix socket | Degraded* |
+| **macOS (Apple Silicon, 15+)** | Metal | CoreAudio (`AudioQueue`) | `pbcopy` + `CGEvent` (`Cmd+V`) | Unix socket | **CI build** |
+| **Windows 10/11 (x86-64)** | Direct3D 12 | `winmm` (`waveInOpen`) | Native Win32 Clipboard + `SendInput` | Named Pipe | **CI build** |
+| **iOS / Android / Web (WASM)** | Blood `pkg/ui` mobile/web | Platform / WebAudio | — | — | Planned (v1.2) |
 
-Prerequisites:
-- [Blood `0.0.28`](https://blood-lang.org) (`curl -fsSL https://blood-lang.org/install.sh | sh`)
-- Clang 19+
-- Rust & Cargo (to compile `libtinyasr.a`)
-- `wgpu-native` `v29.0.1.1` installed in `/usr/local/{include/webgpu,lib}` *(note: Blood `0.0.28`'s external-package confinement requires headers under a system prefix such as `/usr/local/include` to link the GPU renderer; without it, `blood build` still compiles the headless/CLI binary)*
-- Dev packages: `wayland-client`, `wayland-cursor`, `xcb`, `xkbcommon`, `freetype2`, `harfbuzz`, `fontconfig`, `alsa`, `libpipewire-0.3`, `libcurl`, `zlib`
+*\*GNOME Wayland (Mutter) does not implement `zwlr_layer_shell_v1` or `zwp_virtual_keyboard_manager_v1` and lacks native key-release bindings.*
 
+### Build from Source
+
+Prerequisites on all OSes:
+- [Blood `0.0.28`](https://blood-lang.org)
+- Rust & Cargo (to compile `libtinyasr.a` / `tinyasr.lib`)
+
+#### Linux x86-64
+Also requires Clang 19+, `wgpu-native v29.0.1.1` in `/usr/local/{include/webgpu,lib}`, and dev packages (`wayland-client`, `wayland-cursor`, `xcb`, `xkbcommon`, `freetype2`, `harfbuzz`, `fontconfig`, `alsa`, `libpipewire-0.3`, `libcurl`, `zlib`).
 ```sh
-git clone https://github.com/Vassity/voxblu.git
-cd voxblu
-
-# 1. Build TinyASR static library (pinned commit, Apache 2.0)
+git clone https://github.com/Vassity/voxblu.git && cd voxblu
 ./scripts/build-tinyasr.sh
-
-# 2. Run pure-Blood unit tests & C shim tests
 blood test
-clang -std=c23 -Wall -Wextra -Werror -O2 \
-  native/voxblu_audio.c native/voxblu_inject.c native/voxblu_ipc.c native/voxblu_dl.c native/tests_shim.c \
-  -Inative $(pkg-config --cflags --libs alsa libcurl zlib) -lpthread -lm -o build/tests_shim
-./build/tests_shim
-
-# 3. Build VoxBlu
 blood build voxblu.main -o build/voxblu
-
-# 4. Smoke test
 ./build/voxblu --headless-smoke
+```
+
+#### macOS (Apple Silicon)
+Requires Xcode Command Line Tools 16.3+.
+```sh
+git clone https://github.com/Vassity/voxblu.git && cd voxblu
+./scripts/build-tinyasr.sh
+blood build voxblu.main -o build/voxblu
+./build/voxblu --headless-smoke
+```
+*(Grant Microphone permission, and Accessibility permission in System Settings → Privacy & Security for automatic `Cmd+V` paste.)*
+
+#### Windows 10/11 (x86-64, PowerShell)
+No external clipboard, typing, `curl`, or `zlib` DLLs required — uses native Win32, `WinHTTP`, and Blood's built-in `std.compress.gzip`.
+```powershell
+git clone https://github.com/Vassity/voxblu.git; cd voxblu
+./scripts/build-tinyasr.ps1
+blood build voxblu.main -o build/voxblu.exe
+./build/voxblu.exe --headless-smoke
 ```
 
 ### Usage & Hotkey Binding
