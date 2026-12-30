@@ -58,7 +58,7 @@ Top-to-bottom setup flow inspired by [Handy](https://github.com/cjpais/Handy), w
 <img src="docs/assets/architecture.svg" alt="VoxBlu Architecture Pipeline" width="100%">
 
 - **Native app:** Written in Blood `0.0.28` with `pkg/ui` (wgpu-native Vulkan/Metal/D3D12 + Wayland layer-shell).
-- **Minimal C host shim (`native/`):** ALSA/PipeWire 16 kHz mono capture, safe `fork`/`execvp` paste & injection (never shell strings), Unix domain socket IPC (`0600`), and **system `libcurl` + `zlib`** HTTPS model downloads (avoiding Blood's unaudited TLS).
+- **Minimal C host shim (`native/`):** ALSA/PipeWire 16 kHz mono capture (cached format, condvar open, non-blocking wake-pipe stop), safe `fork`/`execvp` paste & injection (never shell strings, async clipboard restore), Unix domain socket IPC (`0600`) with a ~17 KB zero-dependency `voxblu-ctl` helper (< 0.4 ms daemon wake), auto-scaled TinyASR threads (4–8), and **system `libcurl` + `zlib`** HTTPS model downloads (avoiding Blood's unaudited TLS).
 - **Speech engine:** Static `libtinyasr.a` built cleanly from pinned commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84` (`third_party/tinyasr/PIN`).
 
 ---
@@ -120,6 +120,7 @@ git clone https://github.com/Vassity/voxblu.git && cd voxblu
 ./scripts/build-tinyasr.sh
 blood test
 blood build voxblu.main -o build/voxblu
+cc -std=c23 -Wall -Wextra -O2 native/voxblu_ctl.c -o build/voxblu-ctl
 ./build/voxblu --headless-smoke
 ```
 
@@ -129,6 +130,7 @@ Requires Xcode Command Line Tools 16.3+.
 git clone https://github.com/Vassity/voxblu.git && cd voxblu
 ./scripts/build-tinyasr.sh
 blood build voxblu.main -o build/voxblu
+cc -std=c23 -Wall -Wextra -O2 native/voxblu_ctl.c -o build/voxblu-ctl
 ./build/voxblu --headless-smoke
 ```
 *(Grant Microphone permission, and Accessibility permission in System Settings → Privacy & Security for automatic `Cmd+V` paste.)*
@@ -154,18 +156,26 @@ voxblu transcribe file.wav # Offline WAV transcription [--lang en|auto|...]
 voxblu quit                # Clean shutdown
 ```
 
-**Hyprland** (`~/.config/hypr/hyprland.conf`):
+**Hyprland** (`~/.config/hypr/hyprland.conf`) — use `voxblu-ctl` for instant sub-millisecond triggering (or `voxblu` directly):
 ```conf
-bind = SUPER, H, exec, voxblu toggle --launch
+bind = SUPER, H, exec, voxblu-ctl toggle --launch
 # Or push-to-talk:
-bind  = , F9, exec, voxblu start
-bindr = , F9, exec, voxblu stop
+bind  = , F9, exec, voxblu-ctl start
+bindr = , F9, exec, voxblu-ctl stop
+```
+
+**Hyprland Lua** (`hl.bind`):
+```lua
+hl.bind("CTRL + ALT + SPACE", hl.dsp.exec_cmd("voxblu-ctl start"), { description = "VoxBlu start" })
+hl.bind("CTRL + ALT + SPACE", hl.dsp.exec_cmd("voxblu-ctl stop"), { release = true, ignore_mods = true, transparent = true, non_consuming = true, description = "VoxBlu stop" })
 ```
 
 **Sway** (`~/.config/sway/config`):
 ```conf
-bindsym $mod+h exec voxblu toggle --launch
+bindsym $mod+h exec voxblu-ctl toggle --launch
 ```
+
+> **Key order note:** Compositor bindings ignore **modifier** order (e.g. `Ctrl→Alt→Space` and `Alt→Ctrl→Space` both work), and `ignore_mods = true` handles releasing a modifier before `Space`. Pressing a regular key like `Space` *before* its modifiers is not supported by pure Wayland compositor binds — for strict any-order chords, use a single key (e.g. `F9`) or an opt-in low-level key watcher.
 
 ---
 

@@ -37,10 +37,11 @@ jobs:
         run: |
           blood pkg lock
           blood build voxblu.main --opt -o build/voxblu
+          cc -std=c23 -Wall -Wextra -Werror -O2 native/voxblu_ctl.c -o build/voxblu-ctl
           ./build/voxblu --headless-smoke
           STAGE="dist/voxblu-${GITHUB_REF_NAME}-linux-x86_64"
           mkdir -p "$STAGE"
-          cp build/voxblu /usr/local/lib/libwgpu_native.so scripts/install.sh LICENSE THIRD-PARTY-NOTICES.md README.md "$STAGE/"
+          cp build/voxblu build/voxblu-ctl /usr/local/lib/libwgpu_native.so scripts/install.sh LICENSE THIRD-PARTY-NOTICES.md README.md "$STAGE/"
           tar -C dist -czf "dist/voxblu-${GITHUB_REF_NAME}-linux-x86_64.tar.gz" "voxblu-${GITHUB_REF_NAME}-linux-x86_64"
           sha256sum "dist/voxblu-${GITHUB_REF_NAME}-linux-x86_64.tar.gz" > "dist/SHA256SUMS-linux.txt"
       - uses: actions/upload-artifact@v4
@@ -62,10 +63,11 @@ jobs:
         run: |
           blood pkg lock
           blood build voxblu.main --opt -o build/voxblu
+          cc -std=c23 -Wall -Wextra -Werror -O2 native/voxblu_ctl.c -o build/voxblu-ctl
           ./build/voxblu --headless-smoke
           STAGE="dist/voxblu-${GITHUB_REF_NAME}-macos-arm64"
           mkdir -p "$STAGE"
-          cp build/voxblu scripts/install.sh LICENSE THIRD-PARTY-NOTICES.md README.md "$STAGE/"
+          cp build/voxblu build/voxblu-ctl scripts/install.sh LICENSE THIRD-PARTY-NOTICES.md README.md "$STAGE/"
           tar -C dist -czf "dist/voxblu-${GITHUB_REF_NAME}-macos-arm64.tar.gz" "voxblu-${GITHUB_REF_NAME}-macos-arm64"
           shasum -a 256 "dist/voxblu-${GITHUB_REF_NAME}-macos-arm64.tar.gz" > "dist/SHA256SUMS-macos.txt"
       - uses: actions/upload-artifact@v4
