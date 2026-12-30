@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+
+# Clang wrapper for Blood pkg/ui on Linux.
+# Finds wgpu-native headers/libraries via WGPU_NATIVE_DIR, ~/.local/wgpu-native, or /usr/local.
+# Intentionally named without a .sh suffix so Blood recognizes it as Clang.
+
+prefix="${WGPU_NATIVE_DIR:-}"
+if [ -z "$prefix" ]; then
+    if [ -f "$HOME/.local/wgpu-native/include/webgpu/wgpu.h" ]; then
+        prefix="$HOME/.local/wgpu-native"
+    elif [ -f "/usr/local/include/webgpu/wgpu.h" ]; then
+        prefix="/usr/local"
+    fi
+fi
+
+if [ -n "$prefix" ] && [ -d "$prefix/include" ] && [ -d "$prefix/lib" ]; then
+    exec clang -DUI_LINUX_HAS_WGPU=1 \
+        -I"$prefix/include" \
+        -L"$prefix/lib" \
+        -Wl,-rpath,"$prefix/lib" \
+        "$@"
+fi
+
+exec clang "$@"

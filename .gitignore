@@ -1,0 +1,33 @@
+# Build outputs & local caches
+/build/
+/target/
+/dist/
+*.o
+*.a
+*.so
+*.tmp
+*.log
+
+# Downloaded model weights (never commit)
+/models/
+*.tzf
+*.tzf.gz
+*.onnx
+*.onnx.gz
+*.tpar
+*.tpar.gz
+*.bin.gz
+
+# Blood local artifacts
+.blood/
+blood-cache/
+
+# TinyASR fetched checkout
+/third_party/tinyasr/src/
+
+# OS / Editor
+.DS_Store
+*.swp
+*~
+.vscode/
+.idea/
