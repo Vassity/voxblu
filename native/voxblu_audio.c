@@ -3,7 +3,9 @@
 
 #include <alsa/asoundlib.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <math.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,12 +21,23 @@
 
 typedef struct AudioState {
     pthread_mutex_t mu;
+    pthread_cond_t open_cond;
     pthread_t thread;
     int running;
     int thread_active;
+    int open_done;
+    int open_ok;
+    int wake_rfd;
+    int wake_wfd;
     int use_s16;
     char device[256];
     char last_err[256];
+
+    /* Cached ALSA capture strategy for instant repeat opens */
+    char cached_dev[256];
+    int cached_valid;
+    int cached_use_s16;
+    int cached_set_params;
 
     float ring[VB_RING_CAP];
     size_t r_head;
@@ -46,6 +59,9 @@ typedef struct AudioState {
 
 static AudioState g_audio = {
     .mu = PTHREAD_MUTEX_INITIALIZER,
+    .open_cond = PTHREAD_COND_INITIALIZER,
+    .wake_rfd = -1,
+    .wake_wfd = -1,
     .peak_dbfs = -120.0f,
     .held_dbfs = -120.0f,
 };
@@ -264,12 +280,56 @@ static void set_audio_err(const char *msg) {
 static snd_pcm_t *open_pcm_capture(const char *dev, int *use_s16_out) {
     snd_pcm_t *pcm = NULL;
     const char *name = (dev && dev[0] && strcmp(dev, "default") != 0) ? dev : "default";
-    int rc = snd_pcm_open(&pcm, name, SND_PCM_STREAM_CAPTURE, 0);
+
+    int try_cached = 0, c_s16 = 0, c_set_params = 0;
+    pthread_mutex_lock(&g_audio.mu);
+    if (g_audio.cached_valid && strcmp(g_audio.cached_dev, name) == 0) {
+        try_cached = 1;
+        c_s16 = g_audio.cached_use_s16;
+        c_set_params = g_audio.cached_set_params;
+    }
+    pthread_mutex_unlock(&g_audio.mu);
+
+    int rc = snd_pcm_open(&pcm, name, SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK);
     if (rc < 0) {
         char msg[256];
         snprintf(msg, sizeof(msg), "Cannot open mic '%s': %s", name, snd_strerror(rc));
         set_audio_err(msg);
         return NULL;
+    }
+
+    if (try_cached) {
+        int ok = 0;
+        if (c_set_params) {
+            ok = snd_pcm_set_params(pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED,
+                                    1, VB_SAMPLE_RATE, 1, 60000) == 0;
+        } else {
+            snd_pcm_hw_params_t *hw = NULL;
+            if (snd_pcm_hw_params_malloc(&hw) >= 0) {
+                snd_pcm_format_t fmt = c_s16 ? SND_PCM_FORMAT_S16_LE : SND_PCM_FORMAT_FLOAT_LE;
+                unsigned int rate = VB_SAMPLE_RATE;
+                snd_pcm_uframes_t period = VB_CHUNK_FRAMES;
+                ok = snd_pcm_hw_params_any(pcm, hw) >= 0 &&
+                     snd_pcm_hw_params_set_access(pcm, hw, SND_PCM_ACCESS_RW_INTERLEAVED) >= 0 &&
+                     snd_pcm_hw_params_set_format(pcm, hw, fmt) >= 0 &&
+                     snd_pcm_hw_params_set_rate_near(pcm, hw, &rate, NULL) >= 0 &&
+                     rate >= 15500u && rate <= 16500u &&
+                     snd_pcm_hw_params_set_channels(pcm, hw, 1) >= 0;
+                if (ok) {
+                    snd_pcm_hw_params_set_period_size_near(pcm, hw, &period, NULL);
+                    ok = snd_pcm_hw_params(pcm, hw) == 0 && snd_pcm_prepare(pcm) == 0;
+                }
+                snd_pcm_hw_params_free(hw);
+            }
+        }
+        if (ok) {
+            *use_s16_out = c_s16;
+            return pcm;
+        }
+        /* Cached strategy failed (e.g. device changed); re-probe below */
+        snd_pcm_close(pcm);
+        rc = snd_pcm_open(&pcm, name, SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK);
+        if (rc < 0) return NULL;
     }
 
     snd_pcm_format_t fmts[2] = { SND_PCM_FORMAT_FLOAT_LE, SND_PCM_FORMAT_S16_LE };
@@ -290,17 +350,24 @@ static snd_pcm_t *open_pcm_capture(const char *dev, int *use_s16_out) {
         }
         snd_pcm_hw_params_free(hw);
         if (ok) {
-            *use_s16_out = (fmts[i] == SND_PCM_FORMAT_S16_LE);
+            int s16 = (fmts[i] == SND_PCM_FORMAT_S16_LE);
+            *use_s16_out = s16;
+            pthread_mutex_lock(&g_audio.mu);
+            snprintf(g_audio.cached_dev, sizeof(g_audio.cached_dev), "%s", name);
+            g_audio.cached_use_s16 = s16;
+            g_audio.cached_set_params = 0;
+            g_audio.cached_valid = 1;
+            pthread_mutex_unlock(&g_audio.mu);
             return pcm;
         }
     }
 
     /* Fallback via plughw/default conversion if raw 16kHz float/s16 failed */
     snd_pcm_close(pcm);
-    rc = snd_pcm_open(&pcm, name, SND_PCM_STREAM_CAPTURE, 0);
+    rc = snd_pcm_open(&pcm, name, SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK);
     if (rc < 0) return NULL;
     rc = snd_pcm_set_params(pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED,
-                            1, VB_SAMPLE_RATE, 1, 80000);
+                            1, VB_SAMPLE_RATE, 1, 60000);
     if (rc < 0) {
         char msg[256];
         snprintf(msg, sizeof(msg), "Cannot configure 16 kHz capture on '%s': %s", name, snd_strerror(rc));
@@ -309,14 +376,22 @@ static snd_pcm_t *open_pcm_capture(const char *dev, int *use_s16_out) {
         return NULL;
     }
     *use_s16_out = 1;
+    pthread_mutex_lock(&g_audio.mu);
+    snprintf(g_audio.cached_dev, sizeof(g_audio.cached_dev), "%s", name);
+    g_audio.cached_use_s16 = 1;
+    g_audio.cached_set_params = 1;
+    g_audio.cached_valid = 1;
+    pthread_mutex_unlock(&g_audio.mu);
     return pcm;
 }
 
 static void *audio_thread_main(void *arg) {
     (void)arg;
     char dev[256];
+    int wake_rfd = -1;
     pthread_mutex_lock(&g_audio.mu);
     snprintf(dev, sizeof(dev), "%s", g_audio.device);
+    wake_rfd = g_audio.wake_rfd;
     pthread_mutex_unlock(&g_audio.mu);
 
     int use_s16 = 0;
@@ -324,12 +399,26 @@ static void *audio_thread_main(void *arg) {
     if (!pcm) {
         pthread_mutex_lock(&g_audio.mu);
         g_audio.running = 0;
+        g_audio.open_ok = 0;
+        g_audio.open_done = 1;
+        pthread_cond_signal(&g_audio.open_cond);
         pthread_mutex_unlock(&g_audio.mu);
         return NULL;
     }
+    /* Start capture stream immediately before signaling ready so opening speech isn't missed */
+    snd_pcm_start(pcm);
+
+    pthread_mutex_lock(&g_audio.mu);
+    g_audio.open_ok = 1;
+    g_audio.open_done = 1;
+    pthread_cond_signal(&g_audio.open_cond);
+    pthread_mutex_unlock(&g_audio.mu);
 
     float fbuf[VB_CHUNK_FRAMES];
     int16_t sbuf[VB_CHUNK_FRAMES];
+    struct pollfd pfds[16];
+    int n_alsa = snd_pcm_poll_descriptors_count(pcm);
+    if (n_alsa > 15) n_alsa = 15;
 
     for (;;) {
         pthread_mutex_lock(&g_audio.mu);
@@ -337,38 +426,64 @@ static void *audio_thread_main(void *arg) {
         pthread_mutex_unlock(&g_audio.mu);
         if (!run) break;
 
-        snd_pcm_sframes_t got = use_s16
-            ? snd_pcm_readi(pcm, sbuf, VB_CHUNK_FRAMES)
-            : snd_pcm_readi(pcm, fbuf, VB_CHUNK_FRAMES);
-
-        if (got == -EPIPE) {
-            snd_pcm_prepare(pcm);
-            continue;
-        } else if (got == -EAGAIN) {
-            voxblu_sleep_ms(5);
-            continue;
-        } else if (got < 0) {
-            if (snd_pcm_recover(pcm, (int)got, 1) < 0) {
-                char msg[256];
-                snprintf(msg, sizeof(msg), "Audio read failed: %s", snd_strerror((int)got));
-                set_audio_err(msg);
+        if (n_alsa > 0 && wake_rfd >= 0) {
+            int filled = snd_pcm_poll_descriptors(pcm, pfds + 1, (unsigned)n_alsa);
+            pfds[0].fd = wake_rfd;
+            pfds[0].events = POLLIN;
+            pfds[0].revents = 0;
+            int prc = poll(pfds, (nfds_t)(filled + 1), 100);
+            if (prc > 0 && (pfds[0].revents & POLLIN)) {
+                /* Drain any already-captured tail audio non-blockingly, then exit immediately */
+                for (int d = 0; d < 8; d++) {
+                    snd_pcm_sframes_t got = use_s16
+                        ? snd_pcm_readi(pcm, sbuf, VB_CHUNK_FRAMES)
+                        : snd_pcm_readi(pcm, fbuf, VB_CHUNK_FRAMES);
+                    if (got <= 0) break;
+                    if (use_s16) {
+                        for (snd_pcm_sframes_t i = 0; i < got; i++) fbuf[i] = (float)sbuf[i] / 32768.0f;
+                    }
+                    pthread_mutex_lock(&g_audio.mu);
+                    push_samples_locked(fbuf, (size_t)got);
+                    pthread_mutex_unlock(&g_audio.mu);
+                }
                 break;
             }
-            continue;
         }
 
-        if (got > 0) {
-            if (use_s16) {
-                for (snd_pcm_sframes_t i = 0; i < got; i++) {
-                    fbuf[i] = (float)sbuf[i] / 32768.0f;
-                }
+        for (;;) {
+            snd_pcm_sframes_t got = use_s16
+                ? snd_pcm_readi(pcm, sbuf, VB_CHUNK_FRAMES)
+                : snd_pcm_readi(pcm, fbuf, VB_CHUNK_FRAMES);
+
+            if (got == -EAGAIN) break;
+            if (got == -EPIPE) {
+                snd_pcm_prepare(pcm);
+                snd_pcm_start(pcm);
+                break;
             }
-            pthread_mutex_lock(&g_audio.mu);
-            push_samples_locked(fbuf, (size_t)got);
-            pthread_mutex_unlock(&g_audio.mu);
+            if (got < 0) {
+                if (snd_pcm_recover(pcm, (int)got, 1) < 0) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), "Audio read failed: %s", snd_strerror((int)got));
+                    set_audio_err(msg);
+                    goto done;
+                }
+                break;
+            }
+            if (got > 0) {
+                if (use_s16) {
+                    for (snd_pcm_sframes_t i = 0; i < got; i++) {
+                        fbuf[i] = (float)sbuf[i] / 32768.0f;
+                    }
+                }
+                pthread_mutex_lock(&g_audio.mu);
+                push_samples_locked(fbuf, (size_t)got);
+                pthread_mutex_unlock(&g_audio.mu);
+            }
         }
     }
 
+done:
     snd_pcm_close(pcm);
     pthread_mutex_lock(&g_audio.mu);
     g_audio.running = 0;
@@ -376,8 +491,20 @@ static void *audio_thread_main(void *arg) {
     return NULL;
 }
 
+static void set_nonblock_cloexec(int fd) {
+    int fl = fcntl(fd, F_GETFL, 0);
+    if (fl >= 0) fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+    int fdfl = fcntl(fd, F_GETFD, 0);
+    if (fdfl >= 0) fcntl(fd, F_SETFD, fdfl | FD_CLOEXEC);
+}
+
 int voxblu_audio_start(const char *device) {
     voxblu_audio_stop();
+    int wpipe[2] = { -1, -1 };
+    if (pipe(wpipe) == 0) {
+        set_nonblock_cloexec(wpipe[0]);
+        set_nonblock_cloexec(wpipe[1]);
+    }
     pthread_mutex_lock(&g_audio.mu);
     snprintf(g_audio.device, sizeof(g_audio.device), "%s",
              (device && device[0]) ? device : "default");
@@ -394,22 +521,38 @@ int voxblu_audio_start(const char *device) {
     g_audio.peak_dbfs = -120.0f;
     g_audio.held_dbfs = -120.0f;
     g_audio.last_meter_ms = voxblu_now_ms();
+    g_audio.open_done = 0;
+    g_audio.open_ok = 0;
+    g_audio.wake_rfd = wpipe[0];
+    g_audio.wake_wfd = wpipe[1];
     g_audio.running = 1;
     int rc = pthread_create(&g_audio.thread, NULL, audio_thread_main, NULL);
     if (rc != 0) {
         g_audio.running = 0;
+        g_audio.wake_rfd = -1;
+        g_audio.wake_wfd = -1;
+        if (wpipe[0] >= 0) close(wpipe[0]);
+        if (wpipe[1] >= 0) close(wpipe[1]);
         snprintf(g_audio.last_err, sizeof(g_audio.last_err), "pthread_create failed: %d", rc);
         pthread_mutex_unlock(&g_audio.mu);
         return -1;
     }
     g_audio.thread_active = 1;
+    /* Wait only until open_pcm_capture finishes (no hardcoded 40 ms sleep!) */
+    struct timespec deadline;
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_nsec += 500000000L; /* 500 ms safety cap */
+    if (deadline.tv_nsec >= 1000000000L) {
+        deadline.tv_sec += 1;
+        deadline.tv_nsec -= 1000000000L;
+    }
+    while (!g_audio.open_done) {
+        if (pthread_cond_timedwait(&g_audio.open_cond, &g_audio.mu, &deadline) == ETIMEDOUT) break;
+    }
+    int ok = g_audio.open_ok;
+    int done = g_audio.open_done;
     pthread_mutex_unlock(&g_audio.mu);
-    /* Wait briefly to catch immediate open failures (e.g. missing mic). */
-    voxblu_sleep_ms(40);
-    pthread_mutex_lock(&g_audio.mu);
-    int failed = (g_audio.last_err[0] != '\0' && !g_audio.running);
-    pthread_mutex_unlock(&g_audio.mu);
-    if (failed) {
+    if (done && !ok) {
         voxblu_audio_stop();
         return -1;
     }
@@ -421,10 +564,18 @@ void voxblu_audio_stop(void) {
     g_audio.running = 0;
     int join = g_audio.thread_active;
     pthread_t th = g_audio.thread;
+    int wfd = g_audio.wake_wfd;
     g_audio.thread_active = 0;
     pthread_mutex_unlock(&g_audio.mu);
+    if (wfd >= 0) {
+        char b = 1;
+        ssize_t ignored = write(wfd, &b, 1);
+        (void)ignored;
+    }
     if (join) pthread_join(th, NULL);
     pthread_mutex_lock(&g_audio.mu);
+    if (g_audio.wake_rfd >= 0) { close(g_audio.wake_rfd); g_audio.wake_rfd = -1; }
+    if (g_audio.wake_wfd >= 0) { close(g_audio.wake_wfd); g_audio.wake_wfd = -1; }
     g_audio.peak = 0.0f;
     g_audio.rms = 0.0f;
     pthread_mutex_unlock(&g_audio.mu);

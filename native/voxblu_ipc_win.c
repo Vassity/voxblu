@@ -19,6 +19,12 @@ int voxblu_ipc_listen(void) {
     return (int)(intptr_t)h;
 }
 
+int voxblu_ipc_wait_cmd(int server_fd, int32_t timeout_ms) {
+    (void)server_fd;
+    if (timeout_ms > 0) Sleep((DWORD)(timeout_ms < 8 ? timeout_ms : 8));
+    return 0;
+}
+
 int voxblu_ipc_poll_cmd(int server_fd, char *cmd_out, size_t cap, int *client_fd_out) {
     if (server_fd < 0 || !cmd_out || cap == 0 || !client_fd_out) return 0;
     *client_fd_out = -1;

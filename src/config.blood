@@ -69,7 +69,7 @@ pub struct Config {
     pub ptt_hotkey: str = "F9"
     pub hotkey_tested: bool = false
     pub output_mode: voxblu.config.OutputMode = .SmartPaste
-    pub paste_delay_ms: i32 = 30
+    pub paste_delay_ms: i32 = 15
     pub restore_clipboard: bool = true
     pub trailing_space: bool = true
     pub save_history: bool = true

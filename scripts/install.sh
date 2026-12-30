@@ -15,6 +15,10 @@ fi
 mkdir -p "$BIN_DIR" "$LIB_DIR"
 install -m 755 "$HERE/voxblu" "$LIB_DIR/voxblu"
 
+if [[ -f "$HERE/voxblu-ctl" ]]; then
+    install -m 755 "$HERE/voxblu-ctl" "$BIN_DIR/voxblu-ctl"
+fi
+
 if [[ -f "$HERE/libwgpu_native.so" ]]; then
     install -m 755 "$HERE/libwgpu_native.so" "$LIB_DIR/libwgpu_native.so"
 fi

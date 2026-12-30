@@ -809,6 +809,16 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
         if ov_win.is_open() { ov_win.close() }
     }
 
+    // Register control.sock for instant (<0.1 ms) poll_window wakeup on Linux/macOS
+    let ipc_watch: u64 = if srv_fd >= 0 && dash_win.is_open() {
+        ui.WindowHost.watch_fd(dash_win.host_handle(), srv_fd, 99u32)
+    } else {
+        0u64
+    }
+    defer if ipc_watch != 0u64 {
+        let _ = ui.WindowHost.unwatch_fd(ipc_watch)
+    }
+
     while !rt.quit {
         let now = voxblu.host.Host.now_ms()
         let dt_ms = std.num.clamp(now - rt.last_tick_ms, 1i64, 100i64)
@@ -816,10 +826,12 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
         rt.phase += dt_ms.to_f64().to_f32() / 1000.0
 
         // 1. Poll Unix IPC socket for hotkey CLI commands
+        let ipc_triggered = false
         if srv_fd >= 0 {
             let cbuf: Vec<u8> = Vec.filled(256u64, 0u8)
             let cfd: i32 = -1
             while voxblu.host.Host.ipc_poll_cmd(srv_fd, mut cbuf, mut cfd) == 1 {
+                ipc_triggered = true
                 let cmd = voxblu.host.cbuf_to_str(cbuf).trim()
                 match cmd {
                     "toggle" => {
@@ -863,6 +875,9 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
                     }
                     _ => voxblu.host.reply_ipc(cfd, "unknown")
                 }
+            }
+            if ipc_triggered && ipc_watch != 0u64 {
+                let _ = ui.WindowHost.rearm_fd(ipc_watch)
             }
         }
 
@@ -933,10 +948,17 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
         let is_mac = dash_app.model.session_kind == "macos"
         if rt.dash_visible && dash_win.is_open() {
             let ev_buf: [ui.engine.HostEvent; 32] = [ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 }; 32]
-            let cnt = dash_win.poll_window(12u64, mut ev_buf, mut dash_sc, ui.OutlineText {})
+            let wait_ms: u64 = if ipc_triggered { 0u64 } else if ipc_watch != 0u64 { 16u64 } else { 4u64 }
+            let cnt = dash_win.poll_window(wait_ms, mut ev_buf, mut dash_sc, ui.OutlineText {})
             let ei: u64 = 0u64
             while ei < cnt {
                 let ev = ev_buf[ei]
+                if ev.kind == 99u32 {
+                    // Instant IPC socket wakeup; ensure watch stays armed and handle on next iteration
+                    if ipc_watch != 0u64 { let _ = ui.WindowHost.rearm_fd(ipc_watch) }
+                    ei += 1u64
+                    continue
+                }
                 if ev.kind == ui.engine.EV_QUIT {
                     if rt.cfg.close_to_background {
                         rt.dash_visible = false
@@ -1016,8 +1038,9 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
                     }
                 }
             }
-        } else {
-            voxblu.host.Host.sleep_ms(if rt.dict_state is .Idle && rt.preview_until_ms == 0i64 { 40u32 } else { 16u32 })
+        } else if !ipc_triggered {
+            let idle_ms = if rt.dict_state is .Idle && rt.preview_until_ms == 0i64 { 40 } else { 10 }
+            let _ = voxblu.host.Host.ipc_wait_cmd(srv_fd, idle_ms)
         }
 
         if need_reopen_ov {

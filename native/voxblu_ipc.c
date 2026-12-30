@@ -76,6 +76,16 @@ int voxblu_ipc_listen(void) {
     return fd;
 }
 
+int voxblu_ipc_wait_cmd(int server_fd, int32_t timeout_ms) {
+    if (server_fd < 0) {
+        if (timeout_ms > 0) voxblu_sleep_ms((uint32_t)timeout_ms);
+        return 0;
+    }
+    struct pollfd pfd = { .fd = server_fd, .events = POLLIN };
+    int rc = poll(&pfd, 1, timeout_ms >= 0 ? timeout_ms : 0);
+    return (rc > 0 && (pfd.revents & POLLIN)) ? 1 : 0;
+}
+
 int voxblu_ipc_poll_cmd(int server_fd, char *cmd_out, size_t cap, int *client_fd_out) {
     if (server_fd < 0 || !cmd_out || cap == 0 || !client_fd_out) return 0;
     *client_fd_out = -1;

@@ -4,6 +4,8 @@
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -249,6 +251,24 @@ static int send_paste_chord(int32_t mode) {
     return -1;
 }
 
+typedef struct RestoreJob {
+    char *saved;
+    uint64_t gen;
+} RestoreJob;
+
+static _Atomic uint64_t g_clip_gen = 0;
+
+static void *clipboard_restore_thread(void *arg) {
+    RestoreJob *job = (RestoreJob *)arg;
+    voxblu_sleep_ms(180);
+    if (atomic_load(&g_clip_gen) == job->gen && job->saved) {
+        voxblu_clipboard_set(job->saved);
+    }
+    free(job->saved);
+    free(job);
+    return NULL;
+}
+
 int voxblu_output_text(const char *text,
                        int32_t mode,
                        int32_t paste_delay_ms,
@@ -305,6 +325,7 @@ int voxblu_output_text(const char *text,
         }
     }
 
+    uint64_t my_gen = atomic_fetch_add(&g_clip_gen, 1) + 1;
     if (voxblu_clipboard_set(text) != 0) {
         free(saved);
         if (status_out && status_cap) {
@@ -323,8 +344,19 @@ int voxblu_output_text(const char *text,
     voxblu_sleep_ms((uint32_t)paste_delay_ms);
     if (send_paste_chord(mode) == 0) {
         if (restore_clipboard && had_saved && saved) {
-            voxblu_sleep_ms(180);
-            voxblu_clipboard_set(saved);
+            /* Restore asynchronously so finish/overlay confirmation isn't stalled by 180 ms */
+            RestoreJob *job = (RestoreJob *)malloc(sizeof(RestoreJob));
+            if (job) {
+                job->saved = saved;
+                job->gen = my_gen;
+                pthread_t th;
+                if (pthread_create(&th, NULL, clipboard_restore_thread, job) == 0) {
+                    pthread_detach(th);
+                    saved = NULL;
+                } else {
+                    free(job);
+                }
+            }
         }
         free(saved);
         if (status_out && status_cap) snprintf(status_out, status_cap, "Pasted");

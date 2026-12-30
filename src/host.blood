@@ -64,6 +64,7 @@ pub extern service Host {
 
     // IPC
     fn ipc_listen() -> i32 = "voxblu_ipc_listen"
+    fn ipc_wait_cmd(server_fd: i32, timeout_ms: i32) -> i32 = "voxblu_ipc_wait_cmd"
     fn ipc_poll_cmd(server_fd: i32, mut cmd_out: [u8], mut client_fd_out: i32) -> i32 = "voxblu_ipc_poll_cmd"
     fn ipc_reply_and_close(client_fd: i32, reply: std.ffi.CStr) -> i32 = "voxblu_ipc_reply_and_close"
     fn ipc_send_cmd(cmd: std.ffi.CStr, mut reply_out: [u8], timeout_ms: i32) -> i32 = "voxblu_ipc_send_cmd"

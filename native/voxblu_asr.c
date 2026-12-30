@@ -23,12 +23,27 @@ static double mono_clock_sec(void) {
 }
 #else
 #include <time.h>
+#include <unistd.h>
 static double mono_clock_sec(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 #endif
+
+static uint32_t auto_asr_threads(uint32_t requested) {
+#ifdef _WIN32
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    long n = (long)si.dwNumberOfProcessors;
+#else
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
+    uint32_t tuned = (n > 0) ? (uint32_t)(n / 2) : 4u;
+    if (tuned < 4u) tuned = 4u;
+    if (tuned > 8u) tuned = 8u;
+    return (requested == 0u || requested < tuned) ? tuned : requested;
+}
 
 VoxbluAsr *voxblu_asr_new(void) {
     return (VoxbluAsr *)calloc(1, sizeof(VoxbluAsr));
@@ -65,7 +80,7 @@ int voxblu_asr_load_model(VoxbluAsr *a,
         if (err && err_cap) snprintf(err, err_cap, "%s", lerr[0] ? lerr : "tinyasr_load_file failed");
         return -1;
     }
-    if (threads > 0) tinyasr_set_threads(m, threads);
+    tinyasr_set_threads(m, auto_asr_threads(threads));
     if (para_path && para_path[0] && voxblu_file_exists(para_path)) {
         char perr[256];
         perr[0] = '\0';

@@ -58,6 +58,7 @@ int voxblu_output_text(const char *text,
 
 /* ---- IPC control socket & state file ---- */
 int voxblu_ipc_listen(void);
+int voxblu_ipc_wait_cmd(int server_fd, int32_t timeout_ms);
 int voxblu_ipc_poll_cmd(int server_fd, char *cmd_out, size_t cap, int *client_fd_out);
 int voxblu_ipc_reply_and_close(int client_fd, const char *reply);
 int voxblu_ipc_send_cmd(const char *cmd, char *reply_out, size_t cap, int32_t timeout_ms);
