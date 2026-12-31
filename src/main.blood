@@ -125,7 +125,7 @@ priv fn maybe_play_chime(rt: voxblu.Runtime, kind: i32) needs { voxblu.host.Host
 }
 
 priv fn effective_threads(cfg: voxblu.config.Config) -> u32 {
-    if cfg.cpu_threads == 0u32 { 4u32 } else { std.num.clamp(cfg.cpu_threads, 1u32, 16u32) }
+    if cfg.cpu_threads == 0u32 { 0u32 } else { std.num.clamp(cfg.cpu_threads, 1u32, 16u32) }
 }
 
 priv fn slot_combo_rt(rt: voxblu.Runtime) -> str {

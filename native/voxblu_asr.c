@@ -24,6 +24,9 @@ static double mono_clock_sec(void) {
 #else
 #include <time.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#endif
 static double mono_clock_sec(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -32,17 +35,24 @@ static double mono_clock_sec(void) {
 #endif
 
 static uint32_t auto_asr_threads(uint32_t requested) {
+    if (requested > 0u) {
+        return requested > 16u ? 16u : requested;
+    }
 #ifdef _WIN32
     SYSTEM_INFO si;
     GetSystemInfo(&si);
     long n = (long)si.dwNumberOfProcessors;
+#elif defined(__APPLE__)
+    int ncpu = 0;
+    size_t sz = sizeof(ncpu);
+    long n = (sysctlbyname("hw.ncpu", &ncpu, &sz, NULL, 0) == 0 && ncpu > 0) ? (long)ncpu : 4L;
 #else
     long n = sysconf(_SC_NPROCESSORS_ONLN);
 #endif
     uint32_t tuned = (n > 0) ? (uint32_t)(n / 2) : 4u;
     if (tuned < 4u) tuned = 4u;
     if (tuned > 8u) tuned = 8u;
-    return (requested == 0u || requested < tuned) ? tuned : requested;
+    return tuned;
 }
 
 VoxbluAsr *voxblu_asr_new(void) {

@@ -37,7 +37,7 @@ jobs:
         run: |
           blood pkg lock
           blood build voxblu.main --opt -o build/voxblu
-          cc -std=c23 -Wall -Wextra -Werror -O2 native/voxblu_ctl.c -o build/voxblu-ctl
+          cc -std=c11 -Wall -Wextra -Werror -O2 native/voxblu_ctl.c -o build/voxblu-ctl
           ./build/voxblu --headless-smoke
           STAGE="dist/voxblu-${GITHUB_REF_NAME}-linux-x86_64"
           mkdir -p "$STAGE"
@@ -63,7 +63,7 @@ jobs:
         run: |
           blood pkg lock
           blood build voxblu.main --opt -o build/voxblu
-          cc -std=c23 -Wall -Wextra -Werror -O2 native/voxblu_ctl.c -o build/voxblu-ctl
+          cc -std=c11 -Wall -Wextra -Werror -O2 native/voxblu_ctl.c -o build/voxblu-ctl
           ./build/voxblu --headless-smoke
           STAGE="dist/voxblu-${GITHUB_REF_NAME}-macos-arm64"
           mkdir -p "$STAGE"

@@ -51,7 +51,7 @@ jobs:
           blood check
           blood test
           blood build voxblu.main -o build/voxblu
-          cc -std=c23 -Wall -Wextra -Werror -O2 native/voxblu_ctl.c -o build/voxblu-ctl
+          cc -std=c11 -Wall -Wextra -Werror -O2 native/voxblu_ctl.c -o build/voxblu-ctl
           ./build/voxblu --headless-smoke
 
   macos:
@@ -71,7 +71,7 @@ jobs:
           blood check
           blood test
           blood build voxblu.main -o build/voxblu
-          cc -std=c23 -Wall -Wextra -Werror -O2 native/voxblu_ctl.c -o build/voxblu-ctl
+          cc -std=c11 -Wall -Wextra -Werror -O2 native/voxblu_ctl.c -o build/voxblu-ctl
           ./build/voxblu --headless-smoke
 
   windows:
