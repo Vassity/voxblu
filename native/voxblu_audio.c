@@ -7,10 +7,12 @@
 #include <math.h>
 #include <poll.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -30,6 +32,7 @@ typedef struct AudioState {
     int wake_rfd;
     int wake_wfd;
     int use_s16;
+    float gain;
     char device[256];
     char last_err[256];
 
@@ -62,6 +65,7 @@ static AudioState g_audio = {
     .open_cond = PTHREAD_COND_INITIALIZER,
     .wake_rfd = -1,
     .wake_wfd = -1,
+    .gain = 1.0f,
     .peak_dbfs = -120.0f,
     .held_dbfs = -120.0f,
 };
@@ -224,10 +228,13 @@ static float linear_to_dbfs(float v) {
 
 static void push_samples_locked(const float *samples, size_t n) {
     if (n == 0) return;
+    float gain = g_audio.gain;
+    if (gain < 0.25f) gain = 0.25f;
+    if (gain > 4.0f) gain = 4.0f;
     float peak = 0.0f;
     double sum_sq = 0.0;
     for (size_t i = 0; i < n; i++) {
-        float s = samples[i];
+        float s = samples[i] * gain;
         if (s > 1.0f) s = 1.0f;
         if (s < -1.0f) s = -1.0f;
         float a = fabsf(s);
@@ -499,6 +506,197 @@ static void set_nonblock_cloexec(int fd) {
     if (fdfl >= 0) fcntl(fd, F_SETFD, fdfl | FD_CLOEXEC);
 }
 
+static int is_pipewire_or_pulse_node(const char *dev) {
+    if (!dev || !dev[0]) return 0;
+    if (strcmp(dev, "default") == 0 || strcmp(dev, "pipewire") == 0 || strcmp(dev, "pulse") == 0) return 0;
+    if (strncmp(dev, "hw:", 3) == 0 || strncmp(dev, "plughw:", 7) == 0 ||
+        strncmp(dev, "sysdefault:", 11) == 0 || strncmp(dev, "front:", 6) == 0) return 0;
+    return 1;
+}
+
+static int has_tool_in_path(const char *name) {
+    return voxblu_env_has_tool(name);
+}
+
+static void *subproc_audio_thread_main(void *arg) {
+    (void)arg;
+    char dev[256];
+    int wake_rfd = -1;
+    pthread_mutex_lock(&g_audio.mu);
+    snprintf(dev, sizeof(dev), "%s", g_audio.device);
+    wake_rfd = g_audio.wake_rfd;
+    pthread_mutex_unlock(&g_audio.mu);
+
+    int use_pw = has_tool_in_path("pw-record");
+    int use_pa = !use_pw && has_tool_in_path("parec");
+    if (!use_pw && !use_pa) {
+        set_audio_err("Install pipewire (pw-record) or pulseaudio-utils (parec) for named devices");
+        pthread_mutex_lock(&g_audio.mu);
+        g_audio.running = 0;
+        g_audio.open_ok = 0;
+        g_audio.open_done = 1;
+        pthread_cond_signal(&g_audio.open_cond);
+        pthread_mutex_unlock(&g_audio.mu);
+        return NULL;
+    }
+
+    int pfd[2];
+    if (pipe(pfd) != 0) {
+        set_audio_err("Failed to create audio capture pipe");
+        pthread_mutex_lock(&g_audio.mu);
+        g_audio.running = 0;
+        g_audio.open_ok = 0;
+        g_audio.open_done = 1;
+        pthread_cond_signal(&g_audio.open_cond);
+        pthread_mutex_unlock(&g_audio.mu);
+        return NULL;
+    }
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        close(pfd[0]);
+        close(pfd[1]);
+        set_audio_err("Failed to spawn audio capture process");
+        pthread_mutex_lock(&g_audio.mu);
+        g_audio.running = 0;
+        g_audio.open_ok = 0;
+        g_audio.open_done = 1;
+        pthread_cond_signal(&g_audio.open_cond);
+        pthread_mutex_unlock(&g_audio.mu);
+        return NULL;
+    }
+    if (pid == 0) {
+        dup2(pfd[1], STDOUT_FILENO);
+        close(pfd[0]);
+        close(pfd[1]);
+        int devnull = open("/dev/null", O_WRONLY);
+        if (devnull >= 0) {
+            dup2(devnull, STDERR_FILENO);
+            close(devnull);
+        }
+        if (use_pw) {
+            char *argv[] = {
+                "pw-record",
+                "--target", dev,
+                "--rate", "16000",
+                "--channels", "1",
+                "--format", "s16",
+                "--container", "raw",
+                "--latency", "20ms",
+                "-", NULL
+            };
+            execvp("pw-record", argv);
+        } else {
+            char *argv[] = {
+                "parec",
+                "-d", dev,
+                "--rate=16000",
+                "--channels=1",
+                "--format=s16le",
+                "--latency-msec=20",
+                NULL
+            };
+            execvp("parec", argv);
+        }
+        _exit(127);
+    }
+    close(pfd[1]);
+    set_nonblock_cloexec(pfd[0]);
+
+    pthread_mutex_lock(&g_audio.mu);
+    g_audio.open_ok = 1;
+    g_audio.open_done = 1;
+    pthread_cond_signal(&g_audio.open_cond);
+    pthread_mutex_unlock(&g_audio.mu);
+
+    uint8_t raw[VB_CHUNK_FRAMES * 2u];
+    size_t carry = 0;
+    float fbuf[VB_CHUNK_FRAMES];
+    size_t total_samples = 0;
+
+    for (;;) {
+        pthread_mutex_lock(&g_audio.mu);
+        int run = g_audio.running;
+        pthread_mutex_unlock(&g_audio.mu);
+        if (!run) break;
+
+        struct pollfd pfds[2];
+        pfds[0].fd = wake_rfd;
+        pfds[0].events = POLLIN;
+        pfds[0].revents = 0;
+        pfds[1].fd = pfd[0];
+        pfds[1].events = POLLIN;
+        pfds[1].revents = 0;
+        int prc = poll(pfds, wake_rfd >= 0 ? 2 : 1, 100);
+        if (prc > 0 && wake_rfd >= 0 && (pfds[0].revents & POLLIN)) {
+            /* Drain already-buffered tail samples, then exit immediately */
+            for (int d = 0; d < 8; d++) {
+                ssize_t r = read(pfd[0], raw + carry, sizeof(raw) - carry);
+                if (r <= 0) break;
+                size_t total_b = carry + (size_t)r;
+                size_t frames = total_b / 2u;
+                for (size_t i = 0; i < frames; i++) {
+                    int16_t s = (int16_t)((uint16_t)raw[i * 2u] | ((uint16_t)raw[i * 2u + 1u] << 8));
+                    fbuf[i] = (float)s / 32768.0f;
+                }
+                carry = total_b & 1u;
+                if (carry) raw[0] = raw[frames * 2u];
+                if (frames > 0) {
+                    pthread_mutex_lock(&g_audio.mu);
+                    push_samples_locked(fbuf, frames);
+                    pthread_mutex_unlock(&g_audio.mu);
+                    total_samples += frames;
+                }
+            }
+            break;
+        }
+        if (prc > 0 && (pfds[1].revents & (POLLIN | POLLHUP))) {
+            int eof = 0;
+            for (;;) {
+                ssize_t r = read(pfd[0], raw + carry, sizeof(raw) - carry);
+                if (r < 0) {
+                    if (errno == EINTR) continue;
+                    if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+                    eof = 1;
+                    break;
+                }
+                if (r == 0) { eof = 1; break; }
+                size_t total_b = carry + (size_t)r;
+                size_t frames = total_b / 2u;
+                for (size_t i = 0; i < frames; i++) {
+                    int16_t s = (int16_t)((uint16_t)raw[i * 2u] | ((uint16_t)raw[i * 2u + 1u] << 8));
+                    fbuf[i] = (float)s / 32768.0f;
+                }
+                carry = total_b & 1u;
+                if (carry) raw[0] = raw[frames * 2u];
+                if (frames > 0) {
+                    pthread_mutex_lock(&g_audio.mu);
+                    push_samples_locked(fbuf, frames);
+                    pthread_mutex_unlock(&g_audio.mu);
+                    total_samples += frames;
+                }
+            }
+            if (eof) {
+                if (total_samples == 0) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), "Cannot capture from '%s' (device disconnected?)", dev);
+                    set_audio_err(msg);
+                }
+                break;
+            }
+        }
+    }
+
+    close(pfd[0]);
+    kill(pid, SIGTERM);
+    int st = 0;
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    pthread_mutex_lock(&g_audio.mu);
+    g_audio.running = 0;
+    pthread_mutex_unlock(&g_audio.mu);
+    return NULL;
+}
+
 int voxblu_audio_start(const char *device) {
     voxblu_audio_stop();
     int wpipe[2] = { -1, -1 };
@@ -506,9 +704,10 @@ int voxblu_audio_start(const char *device) {
         set_nonblock_cloexec(wpipe[0]);
         set_nonblock_cloexec(wpipe[1]);
     }
+    const char *chosen = (device && device[0]) ? device : "default";
+    int use_sub = is_pipewire_or_pulse_node(chosen);
     pthread_mutex_lock(&g_audio.mu);
-    snprintf(g_audio.device, sizeof(g_audio.device), "%s",
-             (device && device[0]) ? device : "default");
+    snprintf(g_audio.device, sizeof(g_audio.device), "%s", chosen);
     g_audio.last_err[0] = '\0';
     g_audio.r_head = 0;
     g_audio.r_tail = 0;
@@ -527,7 +726,7 @@ int voxblu_audio_start(const char *device) {
     g_audio.wake_rfd = wpipe[0];
     g_audio.wake_wfd = wpipe[1];
     g_audio.running = 1;
-    int rc = pthread_create(&g_audio.thread, NULL, audio_thread_main, NULL);
+    int rc = pthread_create(&g_audio.thread, NULL, use_sub ? subproc_audio_thread_main : audio_thread_main, NULL);
     if (rc != 0) {
         g_audio.running = 0;
         g_audio.wake_rfd = -1;
@@ -627,40 +826,144 @@ size_t voxblu_audio_get_wave_ring(float *out, size_t max_cols) {
     return count;
 }
 
-int voxblu_audio_list_devices(char *out, size_t cap) {
-    if (!out || cap < 16) return -1;
-    size_t pos = 0;
-    int w = snprintf(out + pos, cap - pos, "default\n");
-    if (w < 0 || (size_t)w >= cap - pos) return -1;
-    pos += (size_t)w;
+void voxblu_audio_set_gain(int32_t gain_pct) {
+    if (gain_pct < 25) gain_pct = 25;
+    if (gain_pct > 400) gain_pct = 400;
+    pthread_mutex_lock(&g_audio.mu);
+    g_audio.gain = (float)gain_pct / 100.0f;
+    pthread_mutex_unlock(&g_audio.mu);
+}
 
-    void **hints = NULL;
-    if (snd_device_name_hint(-1, "pcm", &hints) == 0 && hints) {
-        for (void **h = hints; *h; h++) {
-            char *io = snd_device_name_get_hint(*h, "IOID");
-            if (io && strcmp(io, "Output") == 0) {
-                free(io);
-                continue;
+static void append_dev_line(char *out, size_t cap, size_t *pos, const char *id, const char *label) {
+    if (!id || !id[0] || !out || *pos + 4 >= cap) return;
+    const char *lbl = (label && label[0]) ? label : id;
+    char clean_lbl[256];
+    size_t w = 0;
+    for (const char *p = lbl; *p && w + 1 < sizeof(clean_lbl); p++) {
+        clean_lbl[w++] = (*p == '\t' || *p == '\n' || *p == '\r') ? ' ' : *p;
+    }
+    clean_lbl[w] = '\0';
+    int n = snprintf(out + *pos, cap - *pos, "%s\t%s\n", id, clean_lbl);
+    if (n > 0 && (size_t)n < cap - *pos) *pos += (size_t)n;
+}
+
+static int list_pactl_devices(int is_sink, char *out, size_t cap) {
+    if (!out || cap < 32) return -1;
+    size_t pos = 0;
+    append_dev_line(out, cap, &pos, "default", "System Default");
+    size_t base_pos = pos;
+
+    if (has_tool_in_path("pactl")) {
+        int pfd[2];
+        if (pipe(pfd) == 0) {
+            pid_t pid = fork();
+            if (pid == 0) {
+                dup2(pfd[1], STDOUT_FILENO);
+                close(pfd[0]);
+                close(pfd[1]);
+                int devnull = open("/dev/null", O_WRONLY);
+                if (devnull >= 0) { dup2(devnull, STDERR_FILENO); close(devnull); }
+                char *argv[] = { "pactl", "list", is_sink ? "sinks" : "sources", NULL };
+                execvp("pactl", argv);
+                _exit(127);
             }
-            free(io);
-            char *name = snd_device_name_get_hint(*h, "NAME");
-            if (name && name[0] && strcmp(name, "default") != 0 && strcmp(name, "null") != 0) {
-                if (strncmp(name, "plughw:", 7) == 0 || strncmp(name, "pipewire", 8) == 0 ||
-                    strncmp(name, "pulse", 5) == 0 || strncmp(name, "hw:", 3) == 0) {
-                    size_t nlen = strlen(name);
-                    if (pos + nlen + 2 < cap) {
-                        memcpy(out + pos, name, nlen);
-                        out[pos + nlen] = '\n';
-                        pos += nlen + 1;
+            if (pid > 0) {
+                close(pfd[1]);
+                size_t bcap = 65536u;
+                char *buf = (char *)malloc(bcap);
+                size_t blen = 0;
+                if (buf) {
+                    while (blen + 1 < bcap) {
+                        ssize_t r = read(pfd[0], buf + blen, bcap - 1 - blen);
+                        if (r <= 0) { if (r < 0 && errno == EINTR) continue; break; }
+                        blen += (size_t)r;
+                    }
+                    buf[blen] = '\0';
+                }
+                close(pfd[0]);
+                int st = 0;
+                while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+                if (buf && WIFEXITED(st) && WEXITSTATUS(st) == 0) {
+                    char cur_name[256] = "";
+                    char cur_desc[256] = "";
+                    char *line = buf;
+                    while (line && *line) {
+                        char *nl = strchr(line, '\n');
+                        if (nl) *nl = '\0';
+                        char *t = line;
+                        while (*t == ' ' || *t == '\t') t++;
+                        if (strncmp(t, "Name: ", 6) == 0) {
+                            if (cur_name[0]) {
+                                size_t nlen = strlen(cur_name);
+                                int is_mon = (!is_sink && nlen > 8 && strcmp(cur_name + nlen - 8, ".monitor") == 0);
+                                if (!is_mon) append_dev_line(out, cap, &pos, cur_name, cur_desc);
+                            }
+                            snprintf(cur_name, sizeof(cur_name), "%s", t + 6);
+                            cur_desc[0] = '\0';
+                        } else if (strncmp(t, "Description: ", 13) == 0) {
+                            snprintf(cur_desc, sizeof(cur_desc), "%s", t + 13);
+                        }
+                        line = nl ? (nl + 1) : NULL;
+                    }
+                    if (cur_name[0]) {
+                        size_t nlen = strlen(cur_name);
+                        int is_mon = (!is_sink && nlen > 8 && strcmp(cur_name + nlen - 8, ".monitor") == 0);
+                        if (!is_mon) append_dev_line(out, cap, &pos, cur_name, cur_desc);
                     }
                 }
+                free(buf);
+            } else {
+                close(pfd[0]);
+                close(pfd[1]);
             }
-            free(name);
         }
-        snd_device_name_free_hint(hints);
+    }
+
+    if (pos == base_pos) {
+        void **hints = NULL;
+        if (snd_device_name_hint(-1, "pcm", &hints) == 0 && hints) {
+            for (void **h = hints; *h; h++) {
+                char *io = snd_device_name_get_hint(*h, "IOID");
+                int skip = 0;
+                if (io) {
+                    if (is_sink && strcmp(io, "Input") == 0) skip = 1;
+                    if (!is_sink && strcmp(io, "Output") == 0) skip = 1;
+                    free(io);
+                }
+                if (skip) continue;
+                char *name = snd_device_name_get_hint(*h, "NAME");
+                char *desc = snd_device_name_get_hint(*h, "DESC");
+                if (name && name[0] && strcmp(name, "default") != 0 && strcmp(name, "null") != 0) {
+                    if (strncmp(name, "plughw:", 7) == 0 || strncmp(name, "sysdefault:", 11) == 0 ||
+                        strncmp(name, "pipewire", 8) == 0 || strncmp(name, "pulse", 5) == 0 ||
+                        strncmp(name, "hw:", 3) == 0) {
+                        char short_desc[256] = "";
+                        if (desc && desc[0]) {
+                            const char *nl = strchr(desc, '\n');
+                            size_t dlen = nl ? (size_t)(nl - desc) : strlen(desc);
+                            if (dlen >= sizeof(short_desc)) dlen = sizeof(short_desc) - 1;
+                            memcpy(short_desc, desc, dlen);
+                            short_desc[dlen] = '\0';
+                        }
+                        append_dev_line(out, cap, &pos, name, short_desc[0] ? short_desc : name);
+                    }
+                }
+                free(name);
+                free(desc);
+            }
+            snd_device_name_free_hint(hints);
+        }
     }
     out[pos] = '\0';
     return (int)pos;
+}
+
+int voxblu_audio_list_devices(char *out, size_t cap) {
+    return list_pactl_devices(0, out, cap);
+}
+
+int voxblu_audio_list_outputs(char *out, size_t cap) {
+    return list_pactl_devices(1, out, cap);
 }
 
 int voxblu_audio_last_error(char *out, size_t cap) {

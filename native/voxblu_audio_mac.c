@@ -33,6 +33,7 @@ typedef struct MacAudio {
     size_t w_head, w_count;
 
     float peak, rms, peak_dbfs, held_dbfs;
+    float gain;
     int64_t last_meter_ms;
     int acc_count;
     float acc_peak;
@@ -40,6 +41,7 @@ typedef struct MacAudio {
 
 static MacAudio g_audio = {
     .mu = PTHREAD_MUTEX_INITIALIZER,
+    .gain = 1.0f,
     .peak_dbfs = -120.0f,
     .held_dbfs = -120.0f,
 };
@@ -209,10 +211,13 @@ static void aq_callback(void *inUserData,
     pthread_mutex_lock(&g_audio.mu);
     int running = g_audio.running;
     if (running && count > 0) {
+        float gain = g_audio.gain < 0.25f ? 0.25f : (g_audio.gain > 4.0f ? 4.0f : g_audio.gain);
         float peak = 0.0f;
         double sum_sq = 0.0;
         for (size_t i = 0; i < count; i++) {
-            float s = (float)samples[i] / 32768.0f;
+            float s = ((float)samples[i] / 32768.0f) * gain;
+            if (s > 1.0f) s = 1.0f;
+            if (s < -1.0f) s = -1.0f;
             float a = fabsf(s);
             if (a > peak) peak = a;
             sum_sq += (double)s * (double)s;
@@ -252,7 +257,6 @@ static void aq_callback(void *inUserData,
 }
 
 int voxblu_audio_start(const char *device) {
-    (void)device;
     voxblu_audio_stop();
     AudioStreamBasicDescription fmt = {0};
     fmt.mSampleRate = (Float64)VB_SAMPLE_RATE;
@@ -282,6 +286,14 @@ int voxblu_audio_start(const char *device) {
         snprintf(g_audio.last_err, sizeof(g_audio.last_err), "CoreAudio input failed (%d) — check Mic permission", (int)st);
         pthread_mutex_unlock(&g_audio.mu);
         return -1;
+    }
+
+    if (device && device[0] && strcmp(device, "default") != 0) {
+        CFStringRef uid = CFStringCreateWithCString(NULL, device, kCFStringEncodingUTF8);
+        if (uid) {
+            (void)AudioQueueSetProperty(q, kAudioQueueProperty_CurrentDevice, &uid, sizeof(uid));
+            CFRelease(uid);
+        }
     }
 
     pthread_mutex_lock(&g_audio.mu);
@@ -360,10 +372,84 @@ size_t voxblu_audio_get_wave_ring(float *out, size_t max_cols) {
     return count;
 }
 
+void voxblu_audio_set_gain(int32_t gain_pct) {
+    if (gain_pct < 25) gain_pct = 25;
+    if (gain_pct > 400) gain_pct = 400;
+    pthread_mutex_lock(&g_audio.mu);
+    g_audio.gain = (float)gain_pct / 100.0f;
+    pthread_mutex_unlock(&g_audio.mu);
+}
+
+static int list_coreaudio_devices(int is_output, char *out, size_t cap) {
+    if (!out || cap < 32) return -1;
+    size_t pos = 0;
+    int w = snprintf(out + pos, cap - pos, "default\tSystem Default\n");
+    if (w < 0 || (size_t)w >= cap - pos) return -1;
+    pos += (size_t)w;
+
+    AudioObjectPropertyAddress devs_addr = {
+        kAudioHardwarePropertyDevices,
+        kAudioObjectPropertyScopeGlobal,
+        kAudioObjectPropertyElementMain
+    };
+    UInt32 data_sz = 0;
+    if (AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &devs_addr, 0, NULL, &data_sz) != noErr || data_sz == 0) {
+        out[pos] = '\0';
+        return (int)pos;
+    }
+    UInt32 count = data_sz / (UInt32)sizeof(AudioDeviceID);
+    AudioDeviceID *devs = (AudioDeviceID *)malloc(data_sz);
+    if (!devs) return (int)pos;
+    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &devs_addr, 0, NULL, &data_sz, devs) != noErr) {
+        free(devs);
+        return (int)pos;
+    }
+
+    AudioObjectPropertyScope scope = is_output ? kAudioDevicePropertyScopeOutput : kAudioDevicePropertyScopeInput;
+    for (UInt32 i = 0; i < count; i++) {
+        AudioObjectPropertyAddress cfg_addr = { kAudioDevicePropertyStreamConfiguration, scope, kAudioObjectPropertyElementMain };
+        UInt32 cfg_sz = 0;
+        if (AudioObjectGetPropertyDataSize(devs[i], &cfg_addr, 0, NULL, &cfg_sz) != noErr || cfg_sz == 0) continue;
+        AudioBufferList *abl = (AudioBufferList *)malloc(cfg_sz);
+        if (!abl) continue;
+        UInt32 chans = 0;
+        if (AudioObjectGetPropertyData(devs[i], &cfg_addr, 0, NULL, &cfg_sz, abl) == noErr) {
+            for (UInt32 b = 0; b < abl->mNumberBuffers; b++) chans += abl->mBuffers[b].mNumberChannels;
+        }
+        free(abl);
+        if (chans == 0) continue;
+
+        CFStringRef uid_ref = NULL, name_ref = NULL;
+        UInt32 ref_sz = sizeof(CFStringRef);
+        AudioObjectPropertyAddress uid_addr = { kAudioDevicePropertyDeviceUID, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+        AudioObjectPropertyAddress name_addr = { kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+        char uid_buf[256] = "", name_buf[256] = "";
+        if (AudioObjectGetPropertyData(devs[i], &uid_addr, 0, NULL, &ref_sz, &uid_ref) == noErr && uid_ref) {
+            CFStringGetCString(uid_ref, uid_buf, (CFIndex)sizeof(uid_buf), kCFStringEncodingUTF8);
+            CFRelease(uid_ref);
+        }
+        ref_sz = sizeof(CFStringRef);
+        if (AudioObjectGetPropertyData(devs[i], &name_addr, 0, NULL, &ref_sz, &name_ref) == noErr && name_ref) {
+            CFStringGetCString(name_ref, name_buf, (CFIndex)sizeof(name_buf), kCFStringEncodingUTF8);
+            CFRelease(name_ref);
+        }
+        if (uid_buf[0]) {
+            const char *lbl = name_buf[0] ? name_buf : uid_buf;
+            int n = snprintf(out + pos, cap - pos, "%s\t%s\n", uid_buf, lbl);
+            if (n > 0 && (size_t)n < cap - pos) pos += (size_t)n;
+        }
+    }
+    free(devs);
+    out[pos] = '\0';
+    return (int)pos;
+}
+
 int voxblu_audio_list_devices(char *out, size_t cap) {
-    if (!out || cap < 16) return -1;
-    int n = snprintf(out, cap, "default\n");
-    return (n > 0 && (size_t)n < cap) ? n : -1;
+    return list_coreaudio_devices(0, out, cap);
+}
+
+int voxblu_audio_list_outputs(char *out, size_t cap) {
+    return list_coreaudio_devices(1, out, cap);
 }
 
 int voxblu_audio_last_error(char *out, size_t cap) {

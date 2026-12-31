@@ -83,19 +83,33 @@ static int send_unicode_text(const char *text) {
     return 0;
 }
 
+static void send_enter_win(void) {
+    INPUT in[2];
+    memset(in, 0, sizeof(in));
+    in[0].type = INPUT_KEYBOARD; in[0].ki.wVk = VK_RETURN;
+    in[1].type = INPUT_KEYBOARD; in[1].ki.wVk = VK_RETURN; in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+    SendInput(2, in, sizeof(INPUT));
+}
+
 int voxblu_output_text(const char *text,
                        int32_t mode,
                        int32_t paste_delay_ms,
                        int32_t restore_clipboard,
+                       int32_t restore_delay_ms,
+                       int32_t auto_enter,
                        char *status_out,
                        size_t status_cap) {
     if (!text || !text[0]) {
         if (status_out && status_cap) snprintf(status_out, status_cap, "No speech detected");
         return 0;
     }
+    if (restore_delay_ms <= 0) restore_delay_ms = 850;
+    if (restore_delay_ms < 150) restore_delay_ms = 150;
+    if (restore_delay_ms > 5000) restore_delay_ms = 5000;
     if (mode == 2) {
         if (send_unicode_text(text) == 0) {
-            if (status_out && status_cap) snprintf(status_out, status_cap, "Typed");
+            if (auto_enter) { Sleep(30); send_enter_win(); }
+            if (status_out && status_cap) snprintf(status_out, status_cap, auto_enter ? "Typed + Enter" : "Typed");
             return 0;
         }
     }
@@ -132,14 +146,16 @@ int voxblu_output_text(const char *text,
     } else {
         rc = send_chord(VK_CONTROL, 'V');
     }
+    if (rc == 0 && auto_enter) { Sleep(35); send_enter_win(); }
     if (restore_clipboard && had_saved && saved) {
-        Sleep(850);
+        Sleep((DWORD)restore_delay_ms);
         voxblu_clipboard_set(saved);
     }
     free(saved);
     if (status_out && status_cap) {
         const char *lbl = (mode == 1) ? "Pasted (Shift+Ins)" : ((mode == 4) ? "Pasted (Ctrl+Shift+V)" : "Pasted (Ctrl+V)");
-        snprintf(status_out, status_cap, rc == 0 ? lbl : "Copied");
+        if (rc == 0 && auto_enter) snprintf(status_out, status_cap, "%s + Enter", lbl);
+        else snprintf(status_out, status_cap, rc == 0 ? lbl : "Copied");
     }
     return 0;
 }

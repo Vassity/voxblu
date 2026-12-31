@@ -393,6 +393,39 @@ html[data-theme="light"] .swatch[data-accent="mono"]  { background: linear-gradi
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
+.config-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.cfg-col {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px 22px;
+  box-shadow: var(--card-elev);
+}
+.cfg-col h4 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: -0.01em;
+}
+.cfg-col ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 13.8px;
+  line-height: 1.72;
+}
+.cfg-col li code {
+  font-size: 12px;
+  background: var(--card-alt);
+  padding: 1px 5px;
+  border-radius: 5px;
+  color: var(--text);
+}
 .card {
   background: var(--card);
   border: 1px solid var(--border);
@@ -569,11 +602,11 @@ pre {
 .footer a:hover { color: var(--text); }
 
 @media (max-width: 860px) {
-  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid, .config-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .snip-pair { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {
-  .grid { grid-template-columns: 1fr; }
+  .grid, .config-grid { grid-template-columns: 1fr; }
   .links a:not(:last-of-type) { display: none; }
   .nav { padding: 16px 18px; }
   .hero { padding: 28px 18px 20px; }

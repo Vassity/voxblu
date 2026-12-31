@@ -87,15 +87,209 @@ priv fn key_code_name(code: i32) -> Option<str> {
 
     let up = ascii_upper(code)
     if (up >= 65 && up <= 90) || (up >= 48 && up <= 57) {
-        let s = ""
         let b: [u8; 1] = [up.to_u8()]
         let parsed: Option<str> = try { std.text.from_utf8_slice(b)? }
         if parsed is .Some(ch) {
-            s = ch
-            return .Some(s)
+            return .Some(ch)
         }
     }
-    .None
+    match code {
+        96 | 126 => .Some("Grave")
+        45 | 95 => .Some("Minus")
+        61 | 43 => .Some("Equal")
+        91 | 123 => .Some("LeftBracket")
+        93 | 125 => .Some("RightBracket")
+        59 | 58 => .Some("Semicolon")
+        39 | 34 => .Some("Apostrophe")
+        44 | 60 => .Some("Comma")
+        46 | 62 => .Some("Period")
+        47 | 63 => .Some("Slash")
+        92 | 124 => .Some("Backslash")
+        _ => .None
+    }
+}
+
+priv fn is_standalone_trigger_key(lk: str) -> bool {
+    if lk.starts_with("f") && lk.len() >= 2u64 && lk.len() <= 3u64 {
+        let rest = lk[1..lk.len()]
+        let parsed: Option<u64> = try { std.num.parse_u64(rest)? }
+        if parsed is .Some(n) {
+            return n >= 1u64 && n <= 24u64
+        }
+    }
+    match lk {
+        "escape" | "insert" | "pause" | "capslock" | "scrolllock" | "printscreen" | "menu"
+        | "rightalt" | "rightctrl" | "rightshift" | "rightsuper"
+        | "leftalt" | "leftctrl" | "leftshift" | "leftsuper"
+        | "mouse4" | "mouse5" | "micmute" => true
+        _ => false
+    }
+}
+
+priv fn canonical_main_key(raw_key: str) -> Option<str> {
+    let lk = norm_lower(raw_key.trim())
+    if lk.is_empty() { return .None }
+    if lk.starts_with("f") && lk.len() >= 2u64 && lk.len() <= 3u64 {
+        let rest = lk[1..lk.len()]
+        let parsed: Option<u64> = try { std.num.parse_u64(rest)? }
+        if parsed is .Some(n) {
+            if n >= 1u64 && n <= 24u64 { return .Some("F${n}") }
+        }
+    }
+    match lk {
+        "space" | "spc" => .Some("Space")
+        "enter" | "return" | "ret" => .Some("Enter")
+        "esc" | "escape" => .Some("Escape")
+        "tab" => .Some("Tab")
+        "backspace" | "bksp" => .Some("Backspace")
+        "delete" | "del" => .Some("Delete")
+        "insert" | "ins" => .Some("Insert")
+        "home" => .Some("Home")
+        "end" => .Some("End")
+        "pageup" | "pgup" | "prior" => .Some("PageUp")
+        "pagedown" | "pgdn" | "next" => .Some("PageDown")
+        "up" => .Some("Up")
+        "down" => .Some("Down")
+        "left" => .Some("Left")
+        "right" => .Some("Right")
+        "pause" | "break" => .Some("Pause")
+        "capslock" | "caps" => .Some("CapsLock")
+        "scrolllock" => .Some("ScrollLock")
+        "printscreen" | "print" | "prtsc" => .Some("PrintScreen")
+        "menu" => .Some("Menu")
+        "grave" | "backtick" | "`" | "~" => .Some("Grave")
+        "minus" | "-" => .Some("Minus")
+        "equal" | "equals" | "=" => .Some("Equal")
+        "leftbracket" | "bracketleft" | "[" => .Some("LeftBracket")
+        "rightbracket" | "bracketright" | "]" => .Some("RightBracket")
+        "semicolon" | ";" => .Some("Semicolon")
+        "apostrophe" | "quote" | "'" => .Some("Apostrophe")
+        "comma" | "," => .Some("Comma")
+        "period" | "dot" | "." => .Some("Period")
+        "slash" | "/" => .Some("Slash")
+        "backslash" | "\\" => .Some("Backslash")
+        "ralt" | "rightalt" | "right_alt" | "alt_r" | "rightoption" => .Some("RightAlt")
+        "lalt" | "leftalt" | "left_alt" | "alt_l" => .Some("LeftAlt")
+        "rctrl" | "rightctrl" | "right_ctrl" | "ctrl_r" | "control_r" => .Some("RightCtrl")
+        "lctrl" | "leftctrl" | "left_ctrl" | "ctrl_l" | "control_l" => .Some("LeftCtrl")
+        "rshift" | "rightshift" | "right_shift" | "shift_r" => .Some("RightShift")
+        "lshift" | "leftshift" | "left_shift" | "shift_l" => .Some("LeftShift")
+        "rsuper" | "rightsuper" | "right_super" | "super_r" | "rcmd" => .Some("RightSuper")
+        "lsuper" | "leftsuper" | "left_super" | "super_l" | "lcmd" => .Some("LeftSuper")
+        "mouse4" | "mb4" | "side1" => .Some("Mouse4")
+        "mouse5" | "mb5" | "side2" => .Some("Mouse5")
+        "micmute" | "xf86audiomicmute" => .Some("MicMute")
+        _ => {
+            if lk.len() == 1u64 {
+                let b = lk.byte(0u64)
+                if (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) {
+                    let ub = if b >= 97u8 && b <= 122u8 { b - 32u8 } else { b }
+                    let arr: [u8; 1] = [ub]
+                    let parsed: Option<str> = try { std.text.from_utf8_slice(arr)? }
+                    return parsed
+                }
+            }
+            .None
+        }
+    }
+}
+
+/// Validates and normalizes a user-typed custom hotkey like `"ctrl + shift + d"`, `"f13"`, `"super+;"`, or `"rightalt"`.
+pub fn normalize_custom_combo(raw: str, is_mac: bool) -> Result<str, str> {
+    let trimmed = raw.trim()
+    if trimmed.is_empty() {
+        return .Err("Type a shortcut like Ctrl+Shift+D, F13, or RightAlt")
+    }
+    let has_super = false
+    let has_ctrl = false
+    let has_alt = false
+    let has_shift = false
+    let main_key = ""
+
+    for part in trimmed.split("+") {
+        let tok = part.trim()
+        if tok.is_empty() { continue }
+        let lt = norm_lower(tok)
+        if lt == "super" || lt == "meta" || lt == "logo" || lt == "win" || lt == "cmd" || lt == "command" {
+            has_super = true
+        } else if lt == "ctrl" || lt == "control" || lt == "ctl" {
+            has_ctrl = true
+        } else if lt == "alt" || lt == "opt" || lt == "option" {
+            has_alt = true
+        } else if lt == "shift" || lt == "shft" {
+            has_shift = true
+        } else if !main_key.is_empty() {
+            return .Err("Use only one main key (found '${main_key}' and '${tok}')")
+        } else {
+            let .Some(ck) = canonical_main_key(tok) else {
+                return .Err("Unknown key '${tok}' — try A-Z, 0-9, F1-F24, Space, Semicolon, Grave, or RightAlt")
+            }
+            main_key = ck
+        }
+    }
+
+    if main_key.is_empty() {
+        return .Err("Add a key after the modifiers (e.g. Ctrl+Alt+Space or F13)")
+    }
+    let any_mod = has_super || has_ctrl || has_alt || has_shift
+    if !any_mod && !is_standalone_trigger_key(norm_lower(main_key)) {
+        return .Err("Add Ctrl, Alt, or Super (or use F1-F24, Escape, CapsLock, RightAlt, RightCtrl)")
+    }
+
+    let parts: Vec<str> = []
+    if has_super { parts.push(if is_mac { "Cmd" } else { "Super" }) }
+    if has_ctrl { parts.push("Ctrl") }
+    if has_alt { parts.push("Alt") }
+    if has_shift { parts.push("Shift") }
+    parts.push(main_key)
+    .Ok(std.text.join(parts, "+"))
+}
+
+/// Toggles a modifier (`Super`/`Ctrl`/`Alt`/`Shift`) inside an existing combo string.
+pub fn toggle_mod_in_combo(combo: str, mod_name: str, is_mac: bool) -> str {
+    let target = norm_lower(mod_name)
+    let has_super = false
+    let has_ctrl = false
+    let has_alt = false
+    let has_shift = false
+    let key = ""
+    if !combo.trim().is_empty() {
+        for raw in combo.split("+") {
+            let part = raw.trim()
+            if part.is_empty() { continue }
+            let lp = norm_lower(part)
+            if lp == "super" || lp == "cmd" || lp == "meta" { has_super = true }
+            else if lp == "ctrl" || lp == "control" { has_ctrl = true }
+            else if lp == "alt" || lp == "opt" { has_alt = true }
+            else if lp == "shift" { has_shift = true }
+            else { key = part.clone() }
+        }
+    }
+    if target == "super" || target == "cmd" { has_super = !has_super }
+    else if target == "ctrl" { has_ctrl = !has_ctrl }
+    else if target == "alt" { has_alt = !has_alt }
+    else if target == "shift" { has_shift = !has_shift }
+
+    let parts: Vec<str> = []
+    if has_super { parts.push(if is_mac { "Cmd" } else { "Super" }) }
+    if has_ctrl { parts.push("Ctrl") }
+    if has_alt { parts.push("Alt") }
+    if has_shift { parts.push("Shift") }
+    if !key.is_empty() { parts.push(key) }
+    std.text.join(parts, "+")
+}
+
+pub fn combo_has_mod(combo: str, mod_name: str) -> bool {
+    if combo.trim().is_empty() { return false }
+    let target = norm_lower(mod_name)
+    for raw in combo.split("+") {
+        let part = raw.trim()
+        if part.is_empty() { continue }
+        let lp = norm_lower(part)
+        if (target == "super" || target == "cmd") && (lp == "super" || lp == "cmd" || lp == "meta") { return true }
+        if lp == target { return true }
+    }
+    false
 }
 
 /// Formats a raw Blood `HostEvent` key press (`EV_KEY`) into a normalized combo string.
@@ -174,19 +368,48 @@ priv fn hypr_mods(combo: str) -> (str, str) {
 
 priv fn hypr_key_name(k: str) -> str {
     let lk = norm_lower(k)
-    if lk == "space" { return "space" }
-    if lk == "enter" { return "Return" }
-    if lk == "tab" { return "Tab" }
-    if lk == "backspace" { return "BackSpace" }
-    if lk == "delete" { return "Delete" }
-    if lk == "pageup" { return "Prior" }
-    if lk == "pagedown" { return "Next" }
-    if lk == "up" { return "Up" }
-    if lk == "down" { return "Down" }
-    if lk == "left" { return "Left" }
-    if lk == "right" { return "Right" }
-    if lk.len() == 1u64 { return k.clone() }
-    k.clone()
+    match lk {
+        "space" => "space"
+        "enter" => "Return"
+        "escape" => "Escape"
+        "tab" => "Tab"
+        "backspace" => "BackSpace"
+        "delete" => "Delete"
+        "insert" => "Insert"
+        "pause" => "Pause"
+        "capslock" => "Caps_Lock"
+        "scrolllock" => "Scroll_Lock"
+        "printscreen" => "Print"
+        "pageup" => "Prior"
+        "pagedown" => "Next"
+        "up" => "Up"
+        "down" => "Down"
+        "left" => "Left"
+        "right" => "Right"
+        "grave" => "grave"
+        "minus" => "minus"
+        "equal" => "equal"
+        "leftbracket" => "bracketleft"
+        "rightbracket" => "bracketright"
+        "semicolon" => "semicolon"
+        "apostrophe" => "apostrophe"
+        "comma" => "comma"
+        "period" => "period"
+        "slash" => "slash"
+        "backslash" => "backslash"
+        "rightalt" => "Alt_R"
+        "leftalt" => "Alt_L"
+        "rightctrl" => "Control_R"
+        "leftctrl" => "Control_L"
+        "rightshift" => "Shift_R"
+        "leftshift" => "Shift_L"
+        "rightsuper" => "Super_R"
+        "leftsuper" => "Super_L"
+        "mouse4" => "mouse:275"
+        "mouse5" => "mouse:276"
+        "micmute" => "XF86AudioMicMute"
+        _ => k.clone()
+    }
 }
 
 priv fn sway_combo(combo: str) -> str {
@@ -199,6 +422,23 @@ priv fn sway_combo(combo: str) -> str {
         else if l == "shift" { parts.push("Shift") }
         else if l == "space" { parts.push("space") }
         else if l == "enter" { parts.push("Return") }
+        else if l == "capslock" { parts.push("Caps_Lock") }
+        else if l == "rightalt" { parts.push("Alt_R") }
+        else if l == "rightctrl" { parts.push("Control_R") }
+        else if l == "rightshift" { parts.push("Shift_R") }
+        else if l == "rightsuper" { parts.push("Super_R") }
+        else if l == "grave" { parts.push("grave") }
+        else if l == "semicolon" { parts.push("semicolon") }
+        else if l == "slash" { parts.push("slash") }
+        else if l == "backslash" { parts.push("backslash") }
+        else if l == "period" { parts.push("period") }
+        else if l == "comma" { parts.push("comma") }
+        else if l == "minus" { parts.push("minus") }
+        else if l == "equal" { parts.push("equal") }
+        else if l == "leftbracket" { parts.push("bracketleft") }
+        else if l == "rightbracket" { parts.push("bracketright") }
+        else if l == "apostrophe" { parts.push("apostrophe") }
+        else if l == "micmute" { parts.push("XF86AudioMicMute") }
         else if l.len() == 1u64 { parts.push(l) }
         else { parts.push(cap.clone()) }
     }
@@ -237,9 +477,29 @@ priv fn hypr_lua_combo(combo: str) -> str {
     let lk = norm_lower(key)
     let k_out = if lk == "space" { "SPACE" }
         else if lk == "enter" { "Return" }
+        else if lk == "escape" { "Escape" }
         else if lk == "tab" { "Tab" }
         else if lk == "backspace" { "BackSpace" }
         else if lk == "delete" { "Delete" }
+        else if lk == "capslock" { "Caps_Lock" }
+        else if lk == "rightalt" { "Alt_R" }
+        else if lk == "rightctrl" { "Control_R" }
+        else if lk == "rightshift" { "Shift_R" }
+        else if lk == "rightsuper" { "Super_R" }
+        else if lk == "grave" { "grave" }
+        else if lk == "semicolon" { "semicolon" }
+        else if lk == "slash" { "slash" }
+        else if lk == "backslash" { "backslash" }
+        else if lk == "period" { "period" }
+        else if lk == "comma" { "comma" }
+        else if lk == "minus" { "minus" }
+        else if lk == "equal" { "equal" }
+        else if lk == "leftbracket" { "bracketleft" }
+        else if lk == "rightbracket" { "bracketright" }
+        else if lk == "apostrophe" { "apostrophe" }
+        else if lk == "mouse4" { "mouse:275" }
+        else if lk == "mouse5" { "mouse:276" }
+        else if lk == "micmute" { "XF86AudioMicMute" }
         else if lk.len() == 1u64 {
             let b = key.byte(0u64)
             let ub = if b >= 97u8 && b <= 122u8 { b - 32u8 } else { b }
@@ -275,4 +535,19 @@ pub fn command_snippet(mode: voxblu.config.TriggerMode) -> str {
         .Toggle => "voxblu-ctl toggle --launch"
         .PushToTalk => "Press: voxblu-ctl start   |   Release: voxblu-ctl stop"
     }
+}
+
+/// Generates an optional extra action binding (`cancel` or `paste-last`) for Hyprland/Sway.
+pub fn hyprland_conf_action_snippet(combo: str, action: str) -> str {
+    let (mods, key) = hypr_mods(combo)
+    "bind = ${mods}, ${key}, exec, voxblu-ctl ${action}"
+}
+
+pub fn hyprland_lua_action_snippet(combo: str, action: str) -> str {
+    let keys = hypr_lua_combo(combo)
+    "hl.bind(\"${keys}\", hl.dsp.exec_cmd(\"voxblu-ctl ${action}\"), { description = \"VoxBlu ${action}\" })"
+}
+
+pub fn sway_action_snippet(combo: str, action: str) -> str {
+    "bindsym ${sway_combo(combo)} exec voxblu-ctl ${action}"
 }

@@ -45,6 +45,8 @@ int main(int argc, char **argv) {
     int is_ipc = (strcmp(cmd, "start") == 0 ||
                   strcmp(cmd, "stop") == 0 ||
                   strcmp(cmd, "toggle") == 0 ||
+                  strcmp(cmd, "cancel") == 0 ||
+                  strcmp(cmd, "paste-last") == 0 ||
                   strcmp(cmd, "status") == 0 ||
                   strcmp(cmd, "show") == 0 ||
                   strcmp(cmd, "quit") == 0);

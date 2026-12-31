@@ -26,12 +26,15 @@ Instead of typing into a chat box, editor, or terminal, press a hotkey, speak na
 
 - **Tiny binary + optional heavy engines:** Compiles to a **~5 MB native executable** linked against [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr) (~31–39 MB CPU packs across 75 languages) — **plus 1-click installable `sherpa-onnx v2.0.4` engines** (**Parakeet TDT 0.6B v3**, **Whisper Large v3 Turbo**, **Qwen3-ASR 0.6B**, **SenseVoice Small**, and **Moonshine Tiny EN**) with a CPU / CUDA provider toggle.
 - **Speed & Quality meters on every model:** Every pack and engine displays **5-pip Speed (`× RT`)**, **Quality (published WER/CER)**, and **RAM hints** — plus live measured latency (`ms · × RT`) on your own hardware in the Dashboard and History.
-- **Complete Handy-class speech-to-text workflow:**
-  - **5 paste methods:** `Smart Paste` (auto-switches `Ctrl+V` in chats/editors vs. `Ctrl+Shift+V` in terminals on Hyprland), `Ctrl+Shift+V`, `Shift+Insert`, `Direct Type`, and `Copy Only`.
-  - **Reliable modifier-chord PTT pasting:** Explicitly releases held modifiers (`Alt`/`Super`/`Shift`/`Ctrl`) before sending chords, adds a `220 ms+` settle delay for modifier Push-to-Talk hotkeys (like `Ctrl+Alt+Space`), and waits `850 ms` before restoring your previous clipboard so Electron/Chromium chats never drop the paste.
-  - **Audio cues & focus:** Soft synthesized start/stop/pasted/error chimes with adjustable volume, mute-system-audio-while-recording, Silero VAD, and a `Hidden` overlay option.
+- **Complete Handy-class speech-to-text workflow & deep customization:**
+  - **Input & Output Device Selection:** Pick the exact **microphone** and **speaker/headphones** by friendly name across PipeWire/Pulse (incl. USB mics, Bluetooth headsets, and virtual sources like `Easy Effects Source`), macOS CoreAudio, and Windows (`waveIn`/`waveOut`) — with live **input gain** (`75%–250%`), **auto-stop on silence** (`Off`, `2s`, `3s`, `5s`, `8s`), and a **Test sound** button for playback chimes.
+  - **Personalized Hotkey Builder:** Record shortcuts live *or* type any custom combination manually with clickable modifier chips (`Super`/`Cmd`, `Ctrl`, `Alt`, `Shift`) — supports `F1–F24`, punctuation (`;`, `` ` ``, `/`, …), `CapsLock`, `RightAlt`/`RightCtrl`, `Mouse4`/`Mouse5`, plus 4 independent slots (**Toggle**, **Hold/PTT**, **Cancel**, **Paste Last**).
+  - **Clean, scannable Models browser:** Compact active-engine summary with language picker (works for both **TinyASR** *and* **Parakeet/Whisper/SenseVoice/Qwen3**!), filter tabs (`All`, `Installed`, `Pro`, `TinyASR`), live search, 2-column Pro engine cards, compact tabular TinyASR list, expandable **Specs** toggle, and configurable **CPU threads** (`Auto` / `2` / `4` / `6` / `8`).
+  - **5 paste methods & text formatting:** `Smart Paste` (auto-switches `Ctrl+V` in chats/editors vs. `Ctrl+Shift+V` in terminals on Hyprland), `Ctrl+Shift+V`, `Shift+Insert`, `Direct Type`, and `Copy Only`; optional **Auto-Enter** (send immediately), configurable **clipboard restore delay** (`300–2500 ms`), **auto-capitalize**, and instant local **filler-word removal** (`um`, `uh`, `erm`, `er`, `ah`, `hmm`).
+  - **Reliable modifier-chord PTT pasting:** Explicitly releases held modifiers (`Alt`/`Super`/`Shift`/`Ctrl`) before sending chords and adds a `220 ms+` settle delay for modifier Push-to-Talk hotkeys (like `Ctrl+Alt+Space`) so Electron/Chromium chats never drop the paste.
+  - **Audio cues & focus:** 4 synthesized chime styles (`Marimba`, `Soft Pop`, `Bell`, `Click`) with adjustable volume, targeted mute-output-while-recording, Silero VAD, and a `Hidden` overlay option.
   - **Optional LLM post-processing (OFF by default):** Clean filler words or adjust punctuation using local Ollama (`127.0.0.1`) or any HTTPS OpenAI-compatible endpoint (`${output}` template), falling back cleanly to the raw transcript on error.
-  - **Startup & lifecycle:** Launch on login (XDG autostart `--hidden`), start hidden, close to background, and custom dictionary/replacements.
+  - **Startup, data & privacy:** Launch on login (XDG autostart `--hidden`), start hidden, close to background, custom dictionary/replacements, **history retention limit** (`50`–`1000` / Unlimited), one-click **Config & Models folder** buttons, and **zero-PII Diagnostics copy**.
 - **Privacy-safe update notifier:** Optionally checks public GitHub Releases (`api.github.com/repos/Vassity/voxblu/releases/latest`) with a generic `VoxBlu/<version>` User-Agent — **no telemetry, no machine IDs, no personal data**. Toggleable (`check_updates`) with a quiet dismissible banner and manual Check now button.
 - **Speech-to-text only:** No voice cloning, no TTS, no accounts.
 
@@ -50,12 +53,12 @@ Every preset uses a perceptual decibel scale (`-52 dBFS` → `-6 dBFS`), peak-at
 <img src="docs/assets/dashboard-preview.svg" alt="VoxBlu v2.6 Dashboard Layout Preview" width="100%">
 
 Calm, customer-ready studio UI inspired by [Handy](https://github.com/cjpais/Handy), Linear, Raycast, Wispr Flow, and Craft — with **Midnight** (warm velvet slate) & **Warm Paper** (cream linen) themes, 5 WCAG-tuned accents (**Sky Blu**, **Seafoam**, **Coral**, **Matcha**, **Ink**), Apple-style squircle surfaces, crisp vector icons, bespoke themed controls, and **Blu** — VoxBlu's tiny state-aware companion:
-1. **Start** — Live Blu + waveform hero, **last paste status & live speed (`ms · × RT`)**, `X of 4 ready` setup checklist, and recent transcripts.
-2. **Models** — **Best Default** TinyASR hero card, **1-click installable Pro & Heavy Engines** (`sherpa-onnx v2.0.4` runtime + CPU/CUDA toggle + 5 engines), compact language packs, **5-pip Speed & Quality meters**, and companion modules (`Silero VAD`, `TinyLID`, `TinyPar`).
-3. **Audio** — **24-bar segmented VU meter** with live 3-second dBFS test, **chimes + volume**, **mute while recording**, device picker, and `Fast` / `Accurate` decoding toggle.
-4. **Hotkey** — **Paste method & clipboard handling front-and-center** (`Smart`, `Ctrl+Sh+V`, `Shift+Ins`, `Type`, `Copy`, restore clipboard, trailing space, delay cycle, PTT modifier-chord tip), click-to-record shortcut picker, live **Test Area**, and auto-generated `voxblu-ctl` snippets.
+1. **Start** — Live Blu + waveform hero, **last paste status & live speed (`ms · × RT`)**, `X of 4 ready` setup checklist (showing friendly mic & speaker names), and recent transcripts.
+2. **Models** — Compact **Active Engine + Language picker** (works for TinyASR *and* Pro ONNX engines), **filter tabs (`All` / `Installed` / `Pro` / `TinyASR`) + search + Specs toggle**, **2-column Pro Engine cards** (`sherpa-onnx v2.0.4`, CUDA toggle, CPU threads), **scannable TinyASR table** with language badges & 5-pip Speed/Quality meters, and 3-column companion modules (`Silero VAD`, `TinyLID`, `TinyPar`).
+3. **Audio** — **24-bar segmented VU meter** with live 3-second dBFS test, **input gain** (`75%–250%`), **silence auto-stop**, **friendly Microphone & Speaker/Headphone selectors** (+ **Test sound** button), **4 chime styles + volume**, **targeted mute while recording**, and `Fast` / `Accurate` / **CPU threads** controls.
+4. **Hotkey** — **Paste method & clipboard handling** (`Smart`, `Ctrl+Sh+V`, `Shift+Ins`, `Type`, `Copy`, restore clipboard + delay cycle, **Auto-Enter**, trailing space, max duration), **Personalized Hotkey Builder** (4 slots: `Toggle` / `PTT` / `Cancel` / `Paste Last`, live recorder + manual custom chord editor + clickable modifier chips, `F1–F24`, punctuation, `RightAlt`/`CapsLock`), live **Test Area**, and auto-generated `voxblu-ctl` snippets (incl. cancel & paste-last).
 5. **Overlay** — 5 presets + `Hidden (None)` option, positions, sizes, opacity, live captions, and accent palette.
-6. **Dictionary** · **Post-Process** (Ollama / OpenAI / Groq presets, `${output}` prompt, off by default) · **History** (with measured latency) · **Settings** (**Updates** toggle + Check now + Download banner, Launch on login, Start hidden, theme studio, zero-PII Diagnostics, About).
+6. **Dictionary** (with **Auto-capitalize** & local **Remove filler words** toggles) · **Post-Process** (Ollama / OpenAI / Groq presets, `${output}` prompt, off by default) · **History** (with measured latency) · **Settings** (**Updates**, Launch on login, Start hidden, **History retention limit**, **Config/Models folder openers**, **Copy diagnostics**, theme studio, About).
 
 ---
 
@@ -169,6 +172,8 @@ voxblu                     # Open Dashboard (or focus running instance)
 voxblu daemon              # Start headless in background for hotkeys
 voxblu toggle --launch     # Toggle recording (auto-launches daemon if absent)
 voxblu start / stop        # Push-to-talk press / release
+voxblu cancel              # Cancel active recording without pasting
+voxblu paste-last          # Re-paste the most recent transcript
 voxblu status              # Print idle | detecting | listening | polishing | pasted | error
 voxblu transcribe file.wav # Offline WAV transcription [--lang en|auto|...]
 voxblu quit                # Clean shutdown

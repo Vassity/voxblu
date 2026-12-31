@@ -31,12 +31,13 @@ typedef struct WinAudio {
     float wave[VB_WAVE_COLS];
     size_t w_head, w_count;
     float peak, rms, peak_dbfs, held_dbfs;
+    float gain;
     int64_t last_meter_ms;
     int acc_count;
     float acc_peak;
 } WinAudio;
 
-static WinAudio g_audio = { .peak_dbfs = -120.0f, .held_dbfs = -120.0f };
+static WinAudio g_audio = { .gain = 1.0f, .peak_dbfs = -120.0f, .held_dbfs = -120.0f };
 
 static void ensure_cs(void) {
     if (!g_audio.cs_init) {
@@ -174,9 +175,12 @@ static void CALLBACK wave_in_cb(HWAVEIN hwi, UINT msg, DWORD_PTR inst, DWORD_PTR
     EnterCriticalSection(&g_audio.cs);
     int running = g_audio.running;
     if (running && count > 0) {
+        float gain = g_audio.gain < 0.25f ? 0.25f : (g_audio.gain > 4.0f ? 4.0f : g_audio.gain);
         float peak = 0.0f; double sum_sq = 0.0;
         for (size_t i = 0; i < count; i++) {
-            float s = (float)samples[i] / 32768.0f;
+            float s = ((float)samples[i] / 32768.0f) * gain;
+            if (s > 1.0f) s = 1.0f;
+            if (s < -1.0f) s = -1.0f;
             float a = fabsf(s);
             if (a > peak) peak = a;
             sum_sq += (double)s * (double)s;
@@ -212,7 +216,6 @@ static void CALLBACK wave_in_cb(HWAVEIN hwi, UINT msg, DWORD_PTR inst, DWORD_PTR
 }
 
 int voxblu_audio_start(const char *device) {
-    (void)device;
     ensure_cs();
     voxblu_audio_stop();
     WAVEFORMATEX wf = {0};
@@ -222,6 +225,18 @@ int voxblu_audio_start(const char *device) {
     wf.wBitsPerSample = 16;
     wf.nBlockAlign = 2;
     wf.nAvgBytesPerSec = VB_SAMPLE_RATE * 2;
+
+    UINT dev_id = WAVE_MAPPER;
+    if (device && device[0] && strcmp(device, "default") != 0) {
+        UINT n = waveInGetNumDevs();
+        for (UINT i = 0; i < n; i++) {
+            WAVEINCAPSA caps;
+            if (waveInGetDevCapsA(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR && strcmp(caps.szPname, device) == 0) {
+                dev_id = i;
+                break;
+            }
+        }
+    }
 
     EnterCriticalSection(&g_audio.cs);
     g_audio.r_head = g_audio.r_tail = g_audio.r_count = 0;
@@ -234,7 +249,7 @@ int voxblu_audio_start(const char *device) {
     LeaveCriticalSection(&g_audio.cs);
 
     HWAVEIN hwi = NULL;
-    MMRESULT mr = waveInOpen(&hwi, WAVE_MAPPER, &wf, (DWORD_PTR)wave_in_cb, 0, CALLBACK_FUNCTION);
+    MMRESULT mr = waveInOpen(&hwi, dev_id, &wf, (DWORD_PTR)wave_in_cb, 0, CALLBACK_FUNCTION);
     if (mr != MMSYSERR_NOERROR || !hwi) {
         EnterCriticalSection(&g_audio.cs);
         snprintf(g_audio.last_err, sizeof(g_audio.last_err), "Windows mic open failed (%u)", (unsigned)mr);
@@ -317,10 +332,49 @@ size_t voxblu_audio_get_wave_ring(float *out, size_t max_cols) {
     return count;
 }
 
+void voxblu_audio_set_gain(int32_t gain_pct) {
+    ensure_cs();
+    if (gain_pct < 25) gain_pct = 25;
+    if (gain_pct > 400) gain_pct = 400;
+    EnterCriticalSection(&g_audio.cs);
+    g_audio.gain = (float)gain_pct / 100.0f;
+    LeaveCriticalSection(&g_audio.cs);
+}
+
 int voxblu_audio_list_devices(char *out, size_t cap) {
-    if (!out || cap < 16) return -1;
-    int n = snprintf(out, cap, "default\n");
-    return (n > 0 && (size_t)n < cap) ? n : -1;
+    if (!out || cap < 32) return -1;
+    size_t pos = 0;
+    int w = snprintf(out + pos, cap - pos, "default\tSystem Default\n");
+    if (w < 0 || (size_t)w >= cap - pos) return -1;
+    pos += (size_t)w;
+    UINT n = waveInGetNumDevs();
+    for (UINT i = 0; i < n; i++) {
+        WAVEINCAPSA caps;
+        if (waveInGetDevCapsA(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR && caps.szPname[0]) {
+            int k = snprintf(out + pos, cap - pos, "%s\t%s\n", caps.szPname, caps.szPname);
+            if (k > 0 && (size_t)k < cap - pos) pos += (size_t)k;
+        }
+    }
+    out[pos] = '\0';
+    return (int)pos;
+}
+
+int voxblu_audio_list_outputs(char *out, size_t cap) {
+    if (!out || cap < 32) return -1;
+    size_t pos = 0;
+    int w = snprintf(out + pos, cap - pos, "default\tSystem Default\n");
+    if (w < 0 || (size_t)w >= cap - pos) return -1;
+    pos += (size_t)w;
+    UINT n = waveOutGetNumDevs();
+    for (UINT i = 0; i < n; i++) {
+        WAVEOUTCAPSA caps;
+        if (waveOutGetDevCapsA(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR && caps.szPname[0]) {
+            int k = snprintf(out + pos, cap - pos, "%s\t%s\n", caps.szPname, caps.szPname);
+            if (k > 0 && (size_t)k < cap - pos) pos += (size_t)k;
+        }
+    }
+    out[pos] = '\0';
+    return (int)pos;
 }
 
 int voxblu_audio_last_error(char *out, size_t cap) {

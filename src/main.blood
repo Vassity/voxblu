@@ -59,6 +59,8 @@ priv struct Runtime {
     pub status_note: str = ""
     pub status_banner: str = ""
     pub rec_start_ms: i64 = 0i64
+    pub speech_seen: bool = false
+    pub last_voice_ms: i64 = 0i64
     pub flash_until_ms: i64 = 0i64
     pub preview_until_ms: i64 = 0i64
     pub auto_buf: Vec<f32> = []
@@ -84,6 +86,8 @@ priv struct Runtime {
     pub pending_ext_id: str = ""
     pub mic_test_until_ms: i64 = 0i64
     pub hotkey_capturing: bool = false
+    pub hotkey_slot: u64 = 0u64
+    pub hotkey_error: str = ""
     pub hotkey_last_event: str = ""
     pub hotkey_last_src: str = ""
     pub test_in_app: bool = false
@@ -108,15 +112,88 @@ priv struct Runtime {
 
 priv fn unmute_if_needed(mut rt: voxblu.Runtime) needs { voxblu.host.Host } {
     if rt.muted_for_rec {
-        let _ = voxblu.host.Host.set_system_mute(0)
+        let _ = voxblu.host.set_system_mute_on(0, rt.cfg.output_device)
         rt.muted_for_rec = false
     }
 }
 
 priv fn maybe_play_chime(rt: voxblu.Runtime, kind: i32) needs { voxblu.host.Host } {
     if rt.cfg.sound_feedback && rt.cfg.sound_volume_pct > 0 {
-        let _ = voxblu.host.Host.play_chime(kind, rt.cfg.sound_volume_pct)
+        let style = voxblu.config.chime_style_int(rt.cfg.chime_style)
+        voxblu.host.play_chime_on(kind, rt.cfg.sound_volume_pct, style, rt.cfg.output_device)
     }
+}
+
+priv fn effective_threads(cfg: voxblu.config.Config) -> u32 {
+    if cfg.cpu_threads == 0u32 { 4u32 } else { std.num.clamp(cfg.cpu_threads, 1u32, 16u32) }
+}
+
+priv fn slot_combo_rt(rt: voxblu.Runtime) -> str {
+    match rt.hotkey_slot {
+        1u64 => rt.cfg.ptt_hotkey.clone()
+        2u64 => rt.cfg.cancel_hotkey.clone()
+        3u64 => rt.cfg.paste_last_hotkey.clone()
+        _ => rt.cfg.hotkey.clone()
+    }
+}
+
+priv fn set_slot_combo_rt(mut rt: voxblu.Runtime, combo: str) {
+    match rt.hotkey_slot {
+        1u64 => rt.cfg.ptt_hotkey = combo.clone()
+        2u64 => rt.cfg.cancel_hotkey = combo.clone()
+        3u64 => rt.cfg.paste_last_hotkey = combo.clone()
+        _ => rt.cfg.hotkey = combo.clone()
+    }
+}
+
+priv fn sync_custom_hk_field(rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel) {
+    dm.custom_hotkey_field = ui.TextField { value: slot_combo_rt(rt) }
+    dm.hotkey_slot = rt.hotkey_slot
+}
+
+priv fn cancel_capture(mut rt: voxblu.Runtime) needs { voxblu.host.Host } {
+    if !(rt.dict_state is .Listening || rt.dict_state is .Detecting) { return }
+    voxblu.host.Host.audio_stop()
+    unmute_if_needed(mut rt)
+    rt.asr.cancel_session()
+    rt.tb.clear()
+    rt.auto_buf.clear()
+    rt.ext_pcm.clear()
+    rt.test_in_app = false
+    rt.last_trigger_ptt = false
+    rt.speech_seen = false
+    rt.dict_state = .Idle
+    rt.status_note = "Cancelled"
+    rt.status_banner = "Recording cancelled (nothing pasted)"
+    rt.flash_until_ms = voxblu.host.Host.now_ms() + 1200i64
+    voxblu.host.write_state("idle")
+    maybe_play_chime(rt, 1)
+    rt.dirty_dash = true
+}
+
+priv fn paste_last_transcript(mut rt: voxblu.Runtime) needs { voxblu.host.Host } {
+    let txt = rt.last_transcript.trim().clone()
+    if txt.is_empty() {
+        rt.status_banner = "No previous transcript to paste yet"
+        rt.dirty_dash = true
+        return
+    }
+    let out_txt = if rt.cfg.trailing_space { "${txt} " } else { txt.clone() }
+    let (ok, note) = voxblu.host.output_text(
+        out_txt,
+        voxblu.config.output_mode_int(rt.cfg.output_mode),
+        rt.cfg.paste_delay_ms,
+        rt.cfg.restore_clipboard,
+        rt.cfg.clipboard_restore_ms,
+        rt.cfg.auto_enter,
+    )
+    rt.last_paste_status = note.clone()
+    rt.status_note = note.clone()
+    rt.status_banner = if ok { "Re-pasted (${note})" } else { note }
+    rt.dict_state = if ok { .Pasted } else { .Error }
+    rt.flash_until_ms = voxblu.host.Host.now_ms() + (if ok { 1200i64 } else { 2800i64 })
+    maybe_play_chime(rt, if ok { 2 } else { 3 })
+    rt.dirty_dash = true
 }
 
 priv fn effective_paste_delay_ms(rt: voxblu.Runtime) -> i32 {
@@ -138,7 +215,7 @@ priv fn reload_active_model(mut rt: voxblu.Runtime) -> bool needs { voxblu.host.
     let vad = voxblu.models.vad_path()
     let para = if rt.cfg.auto_paragraphs { voxblu.models.para_path() } else { "" }
     let lid = voxblu.models.lid_path()
-    let ok = rt.asr.load_pack(pack.id, tzf, vad, para, lid, 4u32)
+    let ok = rt.asr.load_pack(pack.id, tzf, vad, para, lid, effective_threads(rt.cfg))
     if ok {
         if !voxblu.models.pack_has_lang(pack, rt.cfg.language) {
             rt.cfg.language = voxblu.models.first_lang_of(pack)
@@ -187,6 +264,7 @@ priv fn begin_capture(mut rt: voxblu.Runtime) -> bool needs { voxblu.host.Host }
             return false
         }
     }
+    voxblu.host.Host.audio_set_gain(rt.cfg.mic_gain_pct)
     let (ok, err) = voxblu.host.start_audio(rt.cfg.mic_device)
     if !ok {
         rt.dict_state = .Error
@@ -199,7 +277,7 @@ priv fn begin_capture(mut rt: voxblu.Runtime) -> bool needs { voxblu.host.Host }
         return false
     }
     if rt.cfg.mute_while_recording {
-        if voxblu.host.Host.set_system_mute(1) == 0 {
+        if voxblu.host.set_system_mute_on(1, rt.cfg.output_device) == 0 {
             rt.muted_for_rec = true
         }
     }
@@ -207,7 +285,10 @@ priv fn begin_capture(mut rt: voxblu.Runtime) -> bool needs { voxblu.host.Host }
     rt.tb.clear()
     rt.auto_buf.clear()
     rt.ext_pcm.clear()
-    rt.rec_start_ms = voxblu.host.Host.now_ms()
+    let now_ms = voxblu.host.Host.now_ms()
+    rt.rec_start_ms = now_ms
+    rt.speech_seen = false
+    rt.last_voice_ms = now_ms
     rt.preview_until_ms = 0i64
     rt.status_note = ""
 
@@ -332,6 +413,8 @@ priv fn deliver_transcript(
             voxblu.config.output_mode_int(rt.cfg.output_mode),
             delay,
             rt.cfg.restore_clipboard,
+            rt.cfg.clipboard_restore_ms,
+            rt.cfg.auto_enter,
         )
         ok = out_ok
         note = out_note
@@ -361,9 +444,14 @@ priv fn deliver_transcript(
         text: clean
     }
     rt.next_hist_id += 1u64
-    let _ = voxblu.history.append_history(rt.cfg.save_history, entry.clone())
     if rt.cfg.save_history {
         rt.history.push(move entry)
+        if rt.cfg.history_max_items > 0u32 && rt.history.len() > rt.cfg.history_max_items.to_u64() {
+            rt.history = voxblu.history.prune_entries(rt.history, rt.cfg.history_max_items)
+            let _ = voxblu.history.save_history(rt.history)
+        } else {
+            let _ = voxblu.history.append_history(true, rt.history[rt.history.len() - 1u64].clone())
+        }
     }
     rt.dirty_dash = true
 }
@@ -398,7 +486,15 @@ priv fn finish_capture(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel)
         }
         let rt_dir = voxblu.models.ext_runtime_dir()
         let mdl_dir = voxblu.models.ext_model_dir(rt.cfg.active_engine)
-        match voxblu.host.ext_transcribe(rt_dir, rt.cfg.active_engine, mdl_dir, pcm, rt.cfg.language, rt.cfg.ext_gpu_provider) {
+        match voxblu.host.ext_transcribe(
+            rt_dir,
+            rt.cfg.active_engine,
+            mdl_dir,
+            pcm,
+            if rt.cfg.auto_detect_lang { "auto" } else { rt.cfg.language },
+            rt.cfg.ext_gpu_provider,
+            rt.cfg.cpu_threads.to_i32(),
+        ) {
             .Ok((txt, ms)) => {
                 raw_text = txt
                 lat_ms = if ms > 0i64 { ms } else { 1i64 }
@@ -437,7 +533,13 @@ priv fn finish_capture(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel)
         raw_text = rt.tb.final_text()
     }
 
-    let final_txt = voxblu.state.finalize_text(raw_text, rt.cfg.replacements, rt.cfg.trailing_space)
+    let final_txt = voxblu.state.finalize_text_opts(
+        raw_text,
+        rt.cfg.replacements,
+        rt.cfg.trailing_space,
+        rt.cfg.auto_capitalize,
+        rt.cfg.strip_fillers,
+    )
     rt.last_audio_ms = dur
     rt.last_transcribe_ms = lat_ms
     rt.last_model_id = model_id.clone()
@@ -502,6 +604,8 @@ priv fn sync_dashboard_model(mut dm: voxblu.ui.DashboardModel, rt: voxblu.Runtim
     dm.para_installed = voxblu.models.is_installed(voxblu.models.PARA_FILE)
     dm.overlay_layer_active = overlay_layer
     dm.hotkey_capturing = rt.hotkey_capturing
+    dm.hotkey_slot = rt.hotkey_slot
+    dm.hotkey_error = rt.hotkey_error.clone()
     dm.hotkey_last_event = rt.hotkey_last_event.clone()
     dm.hotkey_last_src = rt.hotkey_last_src.clone()
     dm.mic_testing = rt.mic_test_until_ms > 0i64
@@ -524,7 +628,8 @@ priv fn sync_dashboard_model(mut dm: voxblu.ui.DashboardModel, rt: voxblu.Runtim
 }
 
 priv fn refresh_env(mut dm: voxblu.ui.DashboardModel) needs { voxblu.host.Host } {
-    dm.mics = voxblu.host.list_mics()
+    dm.input_devices = voxblu.host.list_input_devices()
+    dm.output_devices = voxblu.host.list_output_devices()
     dm.session_kind = voxblu.host.session_kind()
     dm.has_wl_copy = voxblu.host.has_tool("wl-copy")
     dm.has_wtype = voxblu.host.has_tool("wtype")
@@ -740,6 +845,31 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
             rt.cfg.ext_gpu_provider = !rt.cfg.ext_gpu_provider
             let _ = voxblu.config.save_config(rt.cfg)
         }
+        .SelectModelFilter(ix) => dm.model_filter = ix
+        .EditModelSearch(ch) => { let _ = dm.model_search.apply_change(ch) }
+        .ToggleModelSpecs => dm.show_model_specs = !dm.show_model_specs
+        .SelectExtLanguage(ix) => {
+            let els = voxblu.ui.ext_lang_options(rt.cfg.active_engine)
+            if ix < els.len() {
+                let lc = els[ix].clone()
+                if lc == "auto" {
+                    rt.cfg.auto_detect_lang = true
+                    rt.cfg.language = "auto"
+                } else {
+                    rt.cfg.auto_detect_lang = false
+                    rt.cfg.language = lc
+                }
+                let _ = voxblu.config.save_config(rt.cfg)
+            }
+        }
+        .CycleCpuThreads => {
+            let t = rt.cfg.cpu_threads
+            rt.cfg.cpu_threads = if t == 0u32 { 2u32 } else if t < 4u32 { 4u32 } else if t < 6u32 { 6u32 } else if t < 8u32 { 8u32 } else { 0u32 }
+            let _ = voxblu.config.save_config(rt.cfg)
+            if rt.cfg.active_engine == "tinyasr" && !rt.asr.loaded_pack.is_empty() {
+                let _ = reload_active_model(mut rt)
+            }
+        }
         .CancelDownload => {
             voxblu.host.Host.dl_cancel()
             rt.pending_pack_id = ""
@@ -825,25 +955,89 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
             rt.cfg.overlay_opacity = next
             let _ = voxblu.config.save_config(rt.cfg)
         }
+        .SelectHotkeySlot(ix) => {
+            if ix < 4u64 {
+                rt.hotkey_slot = ix
+                rt.hotkey_capturing = false
+                rt.hotkey_error = ""
+                sync_custom_hk_field(rt, mut dm)
+            }
+        }
         .BeginHotkeyCapture => {
             rt.hotkey_capturing = true
-            rt.hotkey_last_event = "Listening for key press..."
+            rt.hotkey_error = ""
+            rt.hotkey_last_event = "Listening for key press…"
         }
         .CancelHotkeyCapture => {
             rt.hotkey_capturing = false
             rt.hotkey_last_event = ""
         }
         .SelectHotkeyPreset(ix) => {
-            let presets = if rt.cfg.trigger_mode is .PushToTalk { voxblu.hotkey.ptt_presets() } else { voxblu.hotkey.toggle_presets() }
+            let presets: Vec<str> = if rt.hotkey_slot == 1u64 {
+                voxblu.hotkey.ptt_presets()
+            } else if rt.hotkey_slot == 2u64 {
+                ["Escape", "Ctrl+Escape", "F12"]
+            } else {
+                voxblu.hotkey.toggle_presets()
+            }
             if ix < presets.len() {
                 let picked = presets[ix].clone()
-                if rt.cfg.trigger_mode is .PushToTalk { rt.cfg.ptt_hotkey = picked.clone() }
-                else { rt.cfg.hotkey = picked.clone() }
-                rt.cfg.hotkey_tested = false
+                set_slot_combo_rt(mut rt, picked.clone())
+                if rt.hotkey_slot == 0u64 || rt.hotkey_slot == 1u64 {
+                    rt.cfg.hotkey_tested = false
+                }
                 rt.hotkey_capturing = false
-                rt.hotkey_last_event = "Selected ${picked} — press it in the test area"
+                rt.hotkey_error = ""
+                rt.hotkey_last_event = "Saved ${picked} — press it in the test area"
                 rt.hotkey_last_src = ""
+                sync_custom_hk_field(rt, mut dm)
                 let _ = voxblu.config.save_config(rt.cfg)
+            }
+        }
+        .EditCustomHotkey(ch) => {
+            let _ = dm.custom_hotkey_field.apply_change(ch)
+            rt.hotkey_error = ""
+        }
+        .ToggleCustomMod(bit) => {
+            let is_mac = dm.session_kind == "macos"
+            let mname = match bit {
+                0u64 => "super"
+                1u64 => "ctrl"
+                2u64 => "alt"
+                _ => "shift"
+            }
+            let next = voxblu.hotkey.toggle_mod_in_combo(dm.custom_hotkey_field.value, mname, is_mac)
+            dm.custom_hotkey_field = ui.TextField { value: next }
+            rt.hotkey_error = ""
+        }
+        .ApplyCustomHotkey => {
+            let is_mac = dm.session_kind == "macos"
+            match voxblu.hotkey.normalize_custom_combo(dm.custom_hotkey_field.value, is_mac) {
+                .Ok(norm) => {
+                    set_slot_combo_rt(mut rt, norm.clone())
+                    dm.custom_hotkey_field = ui.TextField { value: norm.clone() }
+                    rt.hotkey_error = ""
+                    rt.hotkey_capturing = false
+                    if rt.hotkey_slot == 0u64 || rt.hotkey_slot == 1u64 {
+                        rt.cfg.hotkey_tested = false
+                    }
+                    rt.hotkey_last_event = "Saved custom shortcut: ${norm}"
+                    rt.hotkey_last_src = ""
+                    let _ = voxblu.config.save_config(rt.cfg)
+                    rt.status_banner = "Saved shortcut: ${norm}"
+                }
+                .Err(e) => {
+                    rt.hotkey_error = e
+                }
+            }
+        }
+        .ClearOptionalHotkey => {
+            if rt.hotkey_slot == 2u64 || rt.hotkey_slot == 3u64 {
+                set_slot_combo_rt(mut rt, "")
+                rt.hotkey_error = ""
+                sync_custom_hk_field(rt, mut dm)
+                let _ = voxblu.config.save_config(rt.cfg)
+                rt.status_banner = "Cleared optional shortcut"
             }
         }
         .SelectSnippetTab(ix) => dm.snippet_tab = ix
@@ -872,8 +1066,25 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
             rt.cfg.restore_clipboard = !rt.cfg.restore_clipboard
             let _ = voxblu.config.save_config(rt.cfg)
         }
+        .CycleClipboardRestoreMs => {
+            let cur = rt.cfg.clipboard_restore_ms
+            rt.cfg.clipboard_restore_ms = if cur < 300 { 300 } else if cur < 500 { 500 } else if cur < 850 { 850 } else if cur < 1500 { 1500 } else if cur < 2500 { 2500 } else { 300 }
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .ToggleAutoEnter => {
+            rt.cfg.auto_enter = !rt.cfg.auto_enter
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
         .ToggleTrailingSpace => {
             rt.cfg.trailing_space = !rt.cfg.trailing_space
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .ToggleAutoCapitalize => {
+            rt.cfg.auto_capitalize = !rt.cfg.auto_capitalize
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .ToggleStripFillers => {
+            rt.cfg.strip_fillers = !rt.cfg.strip_fillers
             let _ = voxblu.config.save_config(rt.cfg)
         }
         .CycleMaxDuration => {
@@ -885,24 +1096,69 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
             let _ = voxblu.config.save_config(rt.cfg)
             if rt.cfg.sound_feedback { maybe_play_chime(rt, 0) }
         }
+        .SelectChimeStyle(ix) => {
+            rt.cfg.chime_style = voxblu.config.chime_style_id_from_index(ix)
+            let _ = voxblu.config.save_config(rt.cfg)
+            let style = voxblu.config.chime_style_int(rt.cfg.chime_style)
+            voxblu.host.play_chime_on(0, std.num.max(25, rt.cfg.sound_volume_pct), style, rt.cfg.output_device)
+        }
         .CycleSoundVolume => {
             let v = rt.cfg.sound_volume_pct
             rt.cfg.sound_volume_pct = if v < 25 { 25 } else if v < 55 { 55 } else if v < 85 { 85 } else if v < 100 { 100 } else { 25 }
             let _ = voxblu.config.save_config(rt.cfg)
             maybe_play_chime(rt, 0)
         }
+        .TestOutput => {
+            let style = voxblu.config.chime_style_int(rt.cfg.chime_style)
+            let vol = if rt.cfg.sound_volume_pct <= 0 { 55 } else { rt.cfg.sound_volume_pct }
+            voxblu.host.play_chime_on(2, vol, style, rt.cfg.output_device)
+            let out_lbl = voxblu.host.device_label(dm.output_devices, rt.cfg.output_device)
+            rt.status_banner = "Playing test chime on ${out_lbl}"
+        }
         .ToggleMuteWhileRec => {
             rt.cfg.mute_while_recording = !rt.cfg.mute_while_recording
             let _ = voxblu.config.save_config(rt.cfg)
         }
+        .CycleMicGain => {
+            let g = rt.cfg.mic_gain_pct
+            rt.cfg.mic_gain_pct = if g < 75 { 75 } else if g < 100 { 100 } else if g < 125 { 125 } else if g < 150 { 150 } else if g < 200 { 200 } else if g < 250 { 250 } else { 75 }
+            voxblu.host.Host.audio_set_gain(rt.cfg.mic_gain_pct)
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .CycleAutoStop => {
+            let a = rt.cfg.auto_stop_secs
+            rt.cfg.auto_stop_secs = if a == 0u32 { 2u32 } else if a < 3u32 { 3u32 } else if a < 5u32 { 5u32 } else if a < 8u32 { 8u32 } else { 0u32 }
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
         .CopySnippet(ix) => {
             let combo = voxblu.hotkey.active_combo(rt.cfg)
-            let s = match ix {
-                0u64 => voxblu.hotkey.hyprland_conf_snippet(combo, rt.cfg.trigger_mode)
-                1u64 => voxblu.hotkey.hyprland_lua_snippet(combo, rt.cfg.trigger_mode)
-                2u64 => voxblu.hotkey.sway_snippet(combo, rt.cfg.trigger_mode)
-                3u64 => voxblu.hotkey.command_snippet(rt.cfg.trigger_mode)
-                _ => "https://github.com/Vassity/voxblu"
+            let s = if ix == 99u64 {
+                "https://github.com/Vassity/voxblu"
+            } else {
+                let base_snip = match ix {
+                    1u64 => voxblu.hotkey.hyprland_lua_snippet(combo, rt.cfg.trigger_mode)
+                    2u64 => voxblu.hotkey.sway_snippet(combo, rt.cfg.trigger_mode)
+                    3u64 => voxblu.hotkey.command_snippet(rt.cfg.trigger_mode)
+                    _ => voxblu.hotkey.hyprland_conf_snippet(combo, rt.cfg.trigger_mode)
+                }
+                let lines: Vec<str> = [base_snip]
+                if !rt.cfg.cancel_hotkey.is_empty() && ix != 3u64 {
+                    lines.push(match ix {
+                        1u64 => voxblu.hotkey.hyprland_lua_action_snippet(rt.cfg.cancel_hotkey, "cancel")
+                        2u64 => voxblu.hotkey.sway_action_snippet(rt.cfg.cancel_hotkey, "cancel")
+                        _ => voxblu.hotkey.hyprland_conf_action_snippet(rt.cfg.cancel_hotkey, "cancel")
+                    })
+                } else if ix == 3u64 {
+                    lines.push("Cancel: voxblu-ctl cancel   |   Re-paste: voxblu-ctl paste-last")
+                }
+                if !rt.cfg.paste_last_hotkey.is_empty() && ix != 3u64 {
+                    lines.push(match ix {
+                        1u64 => voxblu.hotkey.hyprland_lua_action_snippet(rt.cfg.paste_last_hotkey, "paste-last")
+                        2u64 => voxblu.hotkey.sway_action_snippet(rt.cfg.paste_last_hotkey, "paste-last")
+                        _ => voxblu.hotkey.hyprland_conf_action_snippet(rt.cfg.paste_last_hotkey, "paste-last")
+                    })
+                }
+                std.text.join(lines, "\n")
             }
             if voxblu.host.copy_clipboard(s) {
                 rt.status_banner = "Copied to clipboard"
@@ -930,6 +1186,15 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
         .ToggleSaveHistory => {
             rt.cfg.save_history = !rt.cfg.save_history
             let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .CycleHistoryLimit => {
+            let h = rt.cfg.history_max_items
+            rt.cfg.history_max_items = if h == 50u32 { 200u32 } else if h == 200u32 { 500u32 } else if h == 500u32 { 1000u32 } else if h == 1000u32 { 0u32 } else { 50u32 }
+            let _ = voxblu.config.save_config(rt.cfg)
+            if rt.cfg.history_max_items > 0u32 && rt.history.len() > rt.cfg.history_max_items.to_u64() {
+                rt.history = voxblu.history.prune_entries(rt.history, rt.cfg.history_max_items)
+                let _ = voxblu.history.save_history(rt.history)
+            }
         }
         .EditTerms(ch) => {
             let _ = dm.terms_field.apply_change(ch)
@@ -984,9 +1249,20 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
             let _ = voxblu.config.save_config(rt.cfg)
         }
         .SelectMic(ix) => {
-            if ix < dm.mics.len() {
-                rt.cfg.mic_device = dm.mics[ix].clone()
+            if ix < dm.input_devices.len() {
+                rt.cfg.mic_device = dm.input_devices[ix].id.clone()
                 let _ = voxblu.config.save_config(rt.cfg)
+                rt.status_banner = "Microphone: ${dm.input_devices[ix].label}"
+            }
+        }
+        .SelectOutputDevice(ix) => {
+            if ix < dm.output_devices.len() {
+                rt.cfg.output_device = dm.output_devices[ix].id.clone()
+                let _ = voxblu.config.save_config(rt.cfg)
+                let style = voxblu.config.chime_style_int(rt.cfg.chime_style)
+                let vol = if rt.cfg.sound_volume_pct <= 0 { 55 } else { rt.cfg.sound_volume_pct }
+                voxblu.host.play_chime_on(0, vol, style, rt.cfg.output_device)
+                rt.status_banner = "Speaker: ${dm.output_devices[ix].label}"
             }
         }
         .SelectBeam(ix) => {
@@ -1049,6 +1325,26 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
                 rt.status_banner = "Copied release URL to clipboard"
             }
         }
+        .OpenConfigDir => {
+            let dir = voxblu.host.config_dir()
+            if !voxblu.host.open_path(dir) {
+                let _ = voxblu.host.copy_clipboard(dir)
+                rt.status_banner = "Copied config folder path"
+            }
+        }
+        .OpenModelsDir => {
+            let dir = voxblu.host.models_dir()
+            if !voxblu.host.open_path(dir) {
+                let _ = voxblu.host.copy_clipboard(dir)
+                rt.status_banner = "Copied models folder path"
+            }
+        }
+        .CopyDiagnostics => {
+            let diag = "VoxBlu v${voxblu.config.APP_VERSION}\nSession: ${dm.session_kind}\nEngine: ${rt.cfg.active_engine} (threads=${rt.cfg.cpu_threads}, gpu=${rt.cfg.ext_gpu_provider})\nTrigger: ${voxblu.config.trigger_id(rt.cfg.trigger_mode)} (${voxblu.hotkey.active_combo(rt.cfg)})\nCancel: ${rt.cfg.cancel_hotkey}\nPasteLast: ${rt.cfg.paste_last_hotkey}\nOutput: ${voxblu.config.output_mode_id(rt.cfg.output_mode)} (delay=${rt.cfg.paste_delay_ms}ms, restore=${rt.cfg.restore_clipboard}/${rt.cfg.clipboard_restore_ms}ms, auto_enter=${rt.cfg.auto_enter})\nTools: wl-copy=${dm.has_wl_copy} wtype=${dm.has_wtype} ydotool=${dm.has_ydotool} xdotool=${dm.has_xdotool}\nInput devices: ${dm.input_devices.len()} | Output devices: ${dm.output_devices.len()}\nMic gain: ${rt.cfg.mic_gain_pct}% | Auto-stop: ${rt.cfg.auto_stop_secs}s | Chime: ${rt.cfg.chime_style} (${rt.cfg.sound_volume_pct}%)"
+            if voxblu.host.copy_clipboard(diag) {
+                rt.status_banner = "Copied zero-PII diagnostics to clipboard"
+            }
+        }
         .ToggleTheme => {
             rt.cfg.app_theme = if rt.cfg.app_theme is .Dark { .Light } else { .Dark }
             let _ = voxblu.config.save_config(rt.cfg)
@@ -1072,9 +1368,13 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
             dm.post_key_field = ui.TextField {}
             dm.post_prompt_field = ui.TextField { value: rt.cfg.post_process_prompt.clone() }
             rt.hotkey_capturing = false
+            rt.hotkey_slot = 0u64
+            rt.hotkey_error = ""
             rt.hotkey_last_event = ""
             rt.hotkey_last_src = ""
             rt.last_paste_status = ""
+            sync_custom_hk_field(rt, mut dm)
+            voxblu.host.Host.audio_set_gain(rt.cfg.mic_gain_pct)
             reopen_overlay = true
             rt.status_banner = "Reset configuration to defaults"
         }
@@ -1100,7 +1400,8 @@ priv fn run_headless_smoke() -> u8 needs { std.sys.Stdio } {
         let ti: u64 = 0u64
         while ti < 9u64 {
             let dm = voxblu.ui.DashboardModel { tab: tabs[ti], cfg: cfg.clone() }
-            dm.mics.push("default")
+            dm.input_devices.push(voxblu.host.AudioDevice { id: "default", label: "System Default" })
+            dm.output_devices.push(voxblu.host.AudioDevice { id: "default", label: "System Default" })
             let dash_app = voxblu.DashApp { model: dm, pending: [] }
             let dash_win = ui.Window.headless(voxblu.ui.ui_theme(cfg.app_theme))
             let dash_sc = ui.Scene.open<voxblu.ui.Msg>(256u64, 1020.0, 700.0)
@@ -1155,7 +1456,7 @@ priv fn run_cli_transcribe(wav_path: str, lang_opt: str) -> u8 needs { voxblu.ho
     let vad = voxblu.models.vad_path()
     let para = if cfg.auto_paragraphs { voxblu.models.para_path() } else { "" }
     let lid = voxblu.models.lid_path()
-    if !asr.load_pack(pack.id, tzf, vad, para, lid, 4u32) {
+    if !asr.load_pack(pack.id, tzf, vad, para, lid, effective_threads(cfg)) {
         std.sys.Stdio.eprintln("error: ${asr.last_error}")
         return 1u8
     }
@@ -1173,7 +1474,7 @@ priv fn run_cli_transcribe(wav_path: str, lang_opt: str) -> u8 needs { voxblu.ho
 }
 
 priv fn print_help() needs { std.sys.Stdio } {
-    println_out("VoxBlu v${voxblu.config.APP_VERSION} — offline speech-to-text powered by TinyASR, sherpa-onnx & Blood\n\nUsage:\n  voxblu                     Open Dashboard (or focus running instance)\n  voxblu --hidden            Start hidden in background\n  voxblu daemon              Start headless in background for hotkeys\n  voxblu show                Show Dashboard on running instance\n  voxblu toggle [--launch]   Toggle dictation recording\n  voxblu start               Start recording (push-to-talk press)\n  voxblu stop                Stop recording & paste (push-to-talk release)\n  voxblu status              Print current state\n  voxblu quit                Stop running instance cleanly\n  voxblu transcribe <wav>    Transcribe a WAV file offline [--lang xx]\n  voxblu --headless-smoke    Verify dashboard & overlay render headlessly")
+    println_out("VoxBlu v${voxblu.config.APP_VERSION} — offline speech-to-text powered by TinyASR, sherpa-onnx & Blood\n\nUsage:\n  voxblu                     Open Dashboard (or focus running instance)\n  voxblu --hidden            Start hidden in background\n  voxblu daemon              Start headless in background for hotkeys\n  voxblu show                Show Dashboard on running instance\n  voxblu toggle [--launch]   Toggle dictation recording\n  voxblu start               Start recording (push-to-talk press)\n  voxblu stop                Stop recording & paste (push-to-talk release)\n  voxblu cancel              Cancel active recording without pasting\n  voxblu paste-last          Re-paste the most recent transcript\n  voxblu status              Print current state\n  voxblu quit                Stop running instance cleanly\n  voxblu transcribe <wav>    Transcribe a WAV file offline [--lang xx]\n  voxblu --headless-smoke    Verify dashboard & overlay render headlessly")
 }
 
 priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.host.Host, ui.WindowHost, ui.WaylandHost, std.sys.Stdio, std.sys.Fs } {
@@ -1192,6 +1493,7 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
 
     let cfg = voxblu.config.load_config()
     cfg.launch_on_login = voxblu.host.Host.autostart_get() != 0
+    voxblu.host.Host.audio_set_gain(cfg.mic_gain_pct)
     let hist = voxblu.history.load_history()
     let max_id: u64 = 0u64
     for e in hist {
@@ -1232,6 +1534,7 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
         post_prompt_field: ui.TextField { value: cfg.post_process_prompt.clone() }
     }
     refresh_env(mut dm)
+    sync_custom_hk_field(rt, mut dm)
     sync_dashboard_model(mut dm, rt, false)
 
     let dash_app = voxblu.DashApp { model: dm, pending: [] }
@@ -1315,6 +1618,14 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
                         }
                         voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
                     }
+                    "cancel" => {
+                        cancel_capture(mut rt)
+                        voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
+                    }
+                    "paste-last" => {
+                        paste_last_transcript(mut rt)
+                        voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
+                    }
                     "status" => voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
                     "show" => {
                         rt.dash_visible = true
@@ -1351,7 +1662,13 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
             let wbuf: Vec<f32> = Vec.filled(96u64, 0.0)
             let wn = voxblu.host.Host.audio_get_wave_ring(mut wbuf)
             rt.wave_ring = wbuf[0..wn].to_vec()
-            if now - rt.rec_start_ms > rt.cfg.max_duration_secs.to_i64() * 1000i64 {
+            if rt.meter.rms > 0.015 {
+                rt.speech_seen = true
+                rt.last_voice_ms = now
+            }
+            if rt.cfg.auto_stop_secs > 0u32 && rt.speech_seen && (now - rt.last_voice_ms) >= rt.cfg.auto_stop_secs.to_i64() * 1000i64 {
+                finish_capture(mut rt, mut dash_app.model)
+            } else if now - rt.rec_start_ms > rt.cfg.max_duration_secs.to_i64() * 1000i64 {
                 finish_capture(mut rt, mut dash_app.model)
             }
         }
@@ -1458,17 +1775,28 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
                         rt.hotkey_capturing = false
                         rt.hotkey_last_event = "Cancelled"
                     } else if voxblu.hotkey.format_host_key(ev.a, ev.mods, is_mac) is .Some(combo) {
-                        if rt.cfg.trigger_mode is .PushToTalk { rt.cfg.ptt_hotkey = combo.clone() }
-                        else { rt.cfg.hotkey = combo.clone() }
-                        rt.cfg.hotkey_tested = false
+                        set_slot_combo_rt(mut rt, combo.clone())
+                        if rt.hotkey_slot == 0u64 || rt.hotkey_slot == 1u64 {
+                            rt.cfg.hotkey_tested = false
+                        }
                         rt.hotkey_capturing = false
+                        rt.hotkey_error = ""
                         rt.hotkey_last_event = "Saved ${combo} — press it below to test"
                         rt.hotkey_last_src = ""
+                        sync_custom_hk_field(rt, mut dash_app.model)
                         let _ = voxblu.config.save_config(rt.cfg)
                     } else {
-                        rt.hotkey_last_event = "Add Ctrl, Alt, or Super (or pick F1–F12)"
+                        rt.hotkey_last_event = "Add Ctrl, Alt, or Super (or pick F1–F12) · or type a custom key below"
                     }
                     rt.dirty_dash = true
+                } else if !rt.hotkey_capturing
+                    && (rt.dict_state is .Listening || rt.dict_state is .Detecting)
+                    && ev.kind == ui.engine.EV_KEY
+                    && !rt.cfg.cancel_hotkey.is_empty()
+                    && ((rt.cfg.cancel_hotkey == "Escape" && ev.a == voxblu.hotkey.KEY_ESCAPE)
+                        || voxblu.hotkey.matches_host_key(rt.cfg.cancel_hotkey, ev.a, ev.mods, is_mac))
+                {
+                    cancel_capture(mut rt)
                 } else if !rt.hotkey_capturing
                     && (dash_app.model.tab is .Start || dash_app.model.tab is .Hotkey)
                     && ev.kind == ui.engine.EV_KEY
@@ -1618,7 +1946,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
                     }
                 }
             }
-            "start" | "stop" | "status" | "quit" => {
+            "start" | "stop" | "cancel" | "paste-last" | "status" | "quit" => {
                 match voxblu.host.send_ipc(cmd, 2500) {
                     .Some(r) => {
                         println_out(r)

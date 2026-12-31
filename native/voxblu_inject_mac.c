@@ -111,10 +111,28 @@ static int send_cmd_v(int32_t mode) {
     return 0;
 }
 
+static int send_enter_mac(void) {
+    if (!AXIsProcessTrusted()) return -1;
+    CGEventSourceRef src = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+    if (!src) return -1;
+    CGEventRef down = CGEventCreateKeyboardEvent(src, (CGKeyCode)36, true); /* kVK_Return = 36 */
+    CGEventRef up = CGEventCreateKeyboardEvent(src, (CGKeyCode)36, false);
+    if (down && up) {
+        CGEventPost(kCGAnnotatedSessionEventTap, down);
+        CGEventPost(kCGAnnotatedSessionEventTap, up);
+    }
+    if (down) CFRelease(down);
+    if (up) CFRelease(up);
+    CFRelease(src);
+    return 0;
+}
+
 int voxblu_output_text(const char *text,
                        int32_t mode,
                        int32_t paste_delay_ms,
                        int32_t restore_clipboard,
+                       int32_t restore_delay_ms,
+                       int32_t auto_enter,
                        char *status_out,
                        size_t status_cap) {
     if (!text || !text[0]) {
@@ -123,6 +141,9 @@ int voxblu_output_text(const char *text,
     }
     if (paste_delay_ms < 0) paste_delay_ms = 0;
     if (paste_delay_ms > 1000) paste_delay_ms = 1000;
+    if (restore_delay_ms <= 0) restore_delay_ms = 850;
+    if (restore_delay_ms < 150) restore_delay_ms = 150;
+    if (restore_delay_ms > 5000) restore_delay_ms = 5000;
 
     char *saved = NULL;
     int had_saved = 0;
@@ -145,12 +166,14 @@ int voxblu_output_text(const char *text,
 
     voxblu_sleep_ms((uint32_t)paste_delay_ms);
     if (send_cmd_v(mode) == 0) {
+        if (auto_enter) { voxblu_sleep_ms(35); send_enter_mac(); }
         if (restore_clipboard && had_saved && saved) {
-            voxblu_sleep_ms(850);
+            voxblu_sleep_ms((uint32_t)restore_delay_ms);
             voxblu_clipboard_set(saved);
         }
         free(saved);
-        if (status_out && status_cap) snprintf(status_out, status_cap, mode == 4 ? "Pasted (Cmd+Shift+V)" : "Pasted (Cmd+V)");
+        const char *lbl = (mode == 4) ? "Pasted (Cmd+Shift+V)" : "Pasted (Cmd+V)";
+        if (status_out && status_cap) snprintf(status_out, status_cap, auto_enter ? "%s + Enter" : "%s", lbl);
         return 0;
     }
 

@@ -135,3 +135,20 @@ pub fn delete_entry(items: [voxblu.history.Entry], id: u64) -> Vec<voxblu.histor
     }
     out
 }
+
+/// Keeps only the newest `max_items` entries (0 = unlimited).
+pub fn prune_entries(items: [voxblu.history.Entry], max_items: u32) -> Vec<voxblu.history.Entry> {
+    if max_items == 0u32 || items.len() <= max_items.to_u64() {
+        let copy: Vec<voxblu.history.Entry> = []
+        for e in items { copy.push(e.clone()) }
+        return copy
+    }
+    let start = items.len() - max_items.to_u64()
+    let out: Vec<voxblu.history.Entry> = []
+    let i = start
+    while i < items.len() {
+        out.push(items[i].clone())
+        i += 1u64
+    }
+    out
+}

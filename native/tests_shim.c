@@ -121,10 +121,19 @@ int main(void) {
     /* 6. Reject non-HTTPS download URL */
     assert(voxblu_dl_start("http://example.com/a.gz", dst_ok) == -1);
 
-    /* 7. Device list non-empty */
-    char devs[2048];
+    /* 7. Input & Output device lists non-empty + gain setter */
+    char devs[4096];
     assert(voxblu_audio_list_devices(devs, sizeof(devs)) > 0);
     assert(strstr(devs, "default") != NULL);
+    char outs[4096];
+    assert(voxblu_audio_list_outputs(outs, sizeof(outs)) > 0);
+    assert(strstr(outs, "default") != NULL);
+    voxblu_audio_set_gain(150);
+    voxblu_audio_set_gain(100);
+    /* Ensure chime rejects 0% volume cleanly without playing audio */
+    assert(voxblu_play_chime(0, 0, 0, "default") == 0);
+    /* Ensure open_path rejects traversal */
+    assert(voxblu_open_path("/tmp/../etc") == -1);
 
     printf("voxblu C shim tests: ALL PASSED (session=%s)\n", sess);
     return 0;

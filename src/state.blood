@@ -217,15 +217,92 @@ pub fn apply_replacements(text: str, rules: str) -> str {
     out
 }
 
+priv fn strip_punct_edges(word: str) -> (str, str, str) {
+    let s: u64 = 0u64
+    let e = word.len()
+    while s < e {
+        let b = word.byte(s)
+        if (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) { break }
+        s += 1u64
+    }
+    while e > s {
+        let b = word.byte(e - 1u64)
+        if (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) { break }
+        e -= 1u64
+    }
+    (word[0..s].clone(), word[s..e].clone(), word[e..word.len()].clone())
+}
+
+/// Removes standalone spoken filler words ("um", "uh", "uhm", "erm", "er", "ah", "hmm").
+pub fn remove_fillers(text: str) -> str {
+    let kept: Vec<str> = []
+    for raw in text.split(" ") {
+        let w = raw.trim()
+        if w.is_empty() { continue }
+        let (lead, core, trail) = strip_punct_edges(w)
+        let lc = std.text.ascii_lower_str(core)
+        let is_filler = (lc == "um" || lc == "uh" || lc == "uhm" || lc == "erm" || lc == "er" || lc == "ah" || lc == "hmm" || lc == "hm")
+        if is_filler {
+            // Preserve trailing sentence punctuation if filler sat right before a period/question mark
+            if !lead.is_empty() && kept.len() > 0u64 {
+                kept[kept.len() - 1u64].push(lead)
+            }
+            if (trail == "." || trail == "!" || trail == "?") && kept.len() > 0u64 {
+                let last = kept[kept.len() - 1u64]
+                if !last.ends_with(".") && !last.ends_with("!") && !last.ends_with("?") {
+                    kept[kept.len() - 1u64].push(trail)
+                }
+            }
+            continue
+        }
+        kept.push(w.clone())
+    }
+    std.text.join(kept, " ").trim().clone()
+}
+
+/// Uppercases the first ASCII letter of a transcript while leaving all other casing untouched.
+pub fn capitalize_first(text: str) -> str {
+    if text.is_empty() { return "" }
+    let i: u64 = 0u64
+    while i < text.len() {
+        let b = text.byte(i)
+        if b >= 97u8 && b <= 122u8 {
+            let ub: [u8; 1] = [b - 32u8]
+            if (try { std.text.from_utf8_slice(ub)? }) is .Ok(ch) {
+                return "${text[0..i]}${ch}${text[(i + 1u64)..text.len()]}"
+            }
+            return text.clone()
+        }
+        if (b >= 65u8 && b <= 90u8) || (b >= 48u8 && b <= 57u8) {
+            return text.clone()
+        }
+        i += 1u64
+    }
+    text.clone()
+}
+
+/// Finalizes dictated text with optional filler removal, replacements, capitalization, and trailing space.
+pub fn finalize_text_opts(
+    raw: str,
+    replacements: str,
+    trailing_space: bool,
+    auto_capitalize: bool,
+    strip_fillers: bool,
+) -> str {
+    let step1 = if strip_fillers { remove_fillers(raw.trim()) } else { raw.trim().clone() }
+    let step2 = apply_replacements(step1, replacements).trim().clone()
+    if step2.is_empty() { return "" }
+    let step3 = if auto_capitalize { capitalize_first(step2) } else { step2 }
+    if trailing_space && !step3.ends_with(" ") && !step3.ends_with("\n") {
+        "${step3} "
+    } else {
+        step3
+    }
+}
+
 /// Finalizes dictated text (replacements, trim, optional trailing space).
 pub fn finalize_text(raw: str, replacements: str, trailing_space: bool) -> str {
-    let clean = apply_replacements(raw.trim(), replacements).trim()
-    if clean.is_empty() { return "" }
-    if trailing_space && !clean.ends_with(" ") && !clean.ends_with("\n") {
-        "${clean} "
-    } else {
-        clean
-    }
+    finalize_text_opts(raw, replacements, trailing_space, false, false)
 }
 
 /// Formats a comma/newline list of dictionary terms into space-separated TinyASR context biasing text.

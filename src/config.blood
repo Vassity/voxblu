@@ -67,22 +67,34 @@ pub struct Config {
     pub auto_paragraphs: bool = true
     pub auto_detect_lang: bool = false
     pub ext_gpu_provider: bool = false
+    pub cpu_threads: u32 = 0u32
     pub mic_device: str = "default"
+    pub output_device: str = "default"
+    pub mic_gain_pct: i32 = 100
+    pub auto_stop_secs: u32 = 0u32
     pub beam_width: u32 = 4u32
     pub low_cpu: bool = false
     pub max_duration_secs: u32 = 120u32
     pub trigger_mode: voxblu.config.TriggerMode = .Toggle
     pub hotkey: str = "Super+H"
     pub ptt_hotkey: str = "F9"
+    pub cancel_hotkey: str = "Escape"
+    pub paste_last_hotkey: str = ""
     pub hotkey_tested: bool = false
     pub output_mode: voxblu.config.OutputMode = .SmartPaste
     pub paste_delay_ms: i32 = 80
     pub restore_clipboard: bool = true
+    pub clipboard_restore_ms: i32 = 850
+    pub auto_enter: bool = false
     pub trailing_space: bool = true
+    pub auto_capitalize: bool = true
+    pub strip_fillers: bool = false
     pub sound_feedback: bool = true
     pub sound_volume_pct: i32 = 55
+    pub chime_style: str = "marimba"
     pub mute_while_recording: bool = false
     pub save_history: bool = true
+    pub history_max_items: u32 = 200u32
     pub close_to_background: bool = true
     pub launch_on_login: bool = false
     pub start_hidden: bool = false
@@ -272,6 +284,42 @@ pub fn parse_trigger(s: str) -> voxblu.config.TriggerMode {
     }
 }
 
+pub fn chime_style_int(style: str) -> i32 {
+    match style.trim() {
+        "soft-pop" => 1
+        "crisp-bell" => 2
+        "subtle-click" => 3
+        _ => 0
+    }
+}
+
+pub fn chime_style_id_from_index(ix: u64) -> str {
+    match ix {
+        1u64 => "soft-pop"
+        2u64 => "crisp-bell"
+        3u64 => "subtle-click"
+        _ => "marimba"
+    }
+}
+
+pub fn chime_style_label(style: str) -> str {
+    match style.trim() {
+        "soft-pop" => "Soft Pop"
+        "crisp-bell" => "Bell"
+        "subtle-click" => "Click"
+        _ => "Marimba"
+    }
+}
+
+pub fn parse_chime_style(s: str) -> str {
+    match s.trim() {
+        "soft-pop" => "soft-pop"
+        "crisp-bell" => "crisp-bell"
+        "subtle-click" => "subtle-click"
+        _ => "marimba"
+    }
+}
+
 priv fn esc(s: str) -> str {
     let r = s.replace("\\", "\\\\")
     let r2 = r.replace("\"", "\\\"")
@@ -308,22 +356,34 @@ pub fn Config.to_toml(c: voxblu.config.Config) -> str {
         "auto_paragraphs = ${if c.auto_paragraphs { "true" } else { "false" }}",
         "auto_detect_lang = ${if c.auto_detect_lang { "true" } else { "false" }}",
         "ext_gpu_provider = ${if c.ext_gpu_provider { "true" } else { "false" }}",
+        "cpu_threads = ${c.cpu_threads}",
         "mic_device = \"${esc(c.mic_device)}\"",
+        "output_device = \"${esc(c.output_device)}\"",
+        "mic_gain_pct = ${c.mic_gain_pct}",
+        "auto_stop_secs = ${c.auto_stop_secs}",
         "beam_width = ${c.beam_width}",
         "low_cpu = ${if c.low_cpu { "true" } else { "false" }}",
         "max_duration_secs = ${c.max_duration_secs}",
         "trigger_mode = \"${trigger_id(c.trigger_mode)}\"",
         "hotkey = \"${esc(c.hotkey)}\"",
         "ptt_hotkey = \"${esc(c.ptt_hotkey)}\"",
+        "cancel_hotkey = \"${esc(c.cancel_hotkey)}\"",
+        "paste_last_hotkey = \"${esc(c.paste_last_hotkey)}\"",
         "hotkey_tested = ${if c.hotkey_tested { "true" } else { "false" }}",
         "output_mode = \"${output_mode_id(c.output_mode)}\"",
         "paste_delay_ms = ${c.paste_delay_ms}",
         "restore_clipboard = ${if c.restore_clipboard { "true" } else { "false" }}",
+        "clipboard_restore_ms = ${c.clipboard_restore_ms}",
+        "auto_enter = ${if c.auto_enter { "true" } else { "false" }}",
         "trailing_space = ${if c.trailing_space { "true" } else { "false" }}",
+        "auto_capitalize = ${if c.auto_capitalize { "true" } else { "false" }}",
+        "strip_fillers = ${if c.strip_fillers { "true" } else { "false" }}",
         "sound_feedback = ${if c.sound_feedback { "true" } else { "false" }}",
         "sound_volume_pct = ${c.sound_volume_pct}",
+        "chime_style = \"${esc(parse_chime_style(c.chime_style))}\"",
         "mute_while_recording = ${if c.mute_while_recording { "true" } else { "false" }}",
         "save_history = ${if c.save_history { "true" } else { "false" }}",
+        "history_max_items = ${c.history_max_items}",
         "close_to_background = ${if c.close_to_background { "true" } else { "false" }}",
         "launch_on_login = ${if c.launch_on_login { "true" } else { "false" }}",
         "start_hidden = ${if c.start_hidden { "true" } else { "false" }}",
@@ -365,7 +425,32 @@ pub fn Config.from_toml(text: str) -> voxblu.config.Config {
             "auto_paragraphs" => c.auto_paragraphs = parse_bool(val, c.auto_paragraphs)
             "auto_detect_lang" => c.auto_detect_lang = parse_bool(val, c.auto_detect_lang)
             "ext_gpu_provider" => c.ext_gpu_provider = parse_bool(val, c.ext_gpu_provider)
-            "mic_device" => c.mic_device = unesc(val)
+            "cpu_threads" => {
+                let parsed_u: Option<u64> = try { std.num.parse_u64(val)? }
+                if parsed_u is .Some(n) {
+                    c.cpu_threads = if n == 0u64 { 0u32 } else { std.num.clamp(n, 1u64, 16u64).to_u32() }
+                }
+            }
+            "mic_device" => {
+                let md = unesc(val).trim()
+                c.mic_device = if md.is_empty() { "default" } else { md.clone() }
+            }
+            "output_device" => {
+                let od = unesc(val).trim()
+                c.output_device = if od.is_empty() { "default" } else { od.clone() }
+            }
+            "mic_gain_pct" => {
+                let parsed_i: Option<i64> = try { std.num.parse_i64(val)? }
+                if parsed_i is .Some(n) {
+                    c.mic_gain_pct = std.num.clamp(n, 25i64, 400i64).to_i32()
+                }
+            }
+            "auto_stop_secs" => {
+                let parsed_u: Option<u64> = try { std.num.parse_u64(val)? }
+                if parsed_u is .Some(n) {
+                    c.auto_stop_secs = if n == 0u64 { 0u32 } else { std.num.clamp(n, 1u64, 30u64).to_u32() }
+                }
+            }
             "beam_width" => {
                 let parsed_u: Option<u64> = try { std.num.parse_u64(val)? }
                 if parsed_u is .Some(n) {
@@ -388,6 +473,11 @@ pub fn Config.from_toml(text: str) -> voxblu.config.Config {
                 let hk = unesc(val).trim()
                 if !hk.is_empty() { c.ptt_hotkey = hk.clone() }
             }
+            "cancel_hotkey" => {
+                let hk = unesc(val).trim()
+                c.cancel_hotkey = if hk.is_empty() { "" } else { hk.clone() }
+            }
+            "paste_last_hotkey" => c.paste_last_hotkey = unesc(val).trim().clone()
             "hotkey_tested" => c.hotkey_tested = parse_bool(val, c.hotkey_tested)
             "output_mode" => c.output_mode = parse_output_mode(unesc(val))
             "paste_delay_ms" => {
@@ -397,7 +487,16 @@ pub fn Config.from_toml(text: str) -> voxblu.config.Config {
                 }
             }
             "restore_clipboard" => c.restore_clipboard = parse_bool(val, c.restore_clipboard)
+            "clipboard_restore_ms" => {
+                let parsed_i: Option<i64> = try { std.num.parse_i64(val)? }
+                if parsed_i is .Some(n) {
+                    c.clipboard_restore_ms = std.num.clamp(n, 150i64, 5000i64).to_i32()
+                }
+            }
+            "auto_enter" => c.auto_enter = parse_bool(val, c.auto_enter)
             "trailing_space" => c.trailing_space = parse_bool(val, c.trailing_space)
+            "auto_capitalize" => c.auto_capitalize = parse_bool(val, c.auto_capitalize)
+            "strip_fillers" => c.strip_fillers = parse_bool(val, c.strip_fillers)
             "sound_feedback" => c.sound_feedback = parse_bool(val, c.sound_feedback)
             "sound_volume_pct" => {
                 let parsed_i: Option<i64> = try { std.num.parse_i64(val)? }
@@ -405,8 +504,15 @@ pub fn Config.from_toml(text: str) -> voxblu.config.Config {
                     c.sound_volume_pct = std.num.clamp(n, 0i64, 100i64).to_i32()
                 }
             }
+            "chime_style" => c.chime_style = parse_chime_style(unesc(val))
             "mute_while_recording" => c.mute_while_recording = parse_bool(val, c.mute_while_recording)
             "save_history" => c.save_history = parse_bool(val, c.save_history)
+            "history_max_items" => {
+                let parsed_u: Option<u64> = try { std.num.parse_u64(val)? }
+                if parsed_u is .Some(n) {
+                    c.history_max_items = if n == 0u64 { 0u32 } else { std.num.clamp(n, 10u64, 10000u64).to_u32() }
+                }
+            }
             "close_to_background" => c.close_to_background = parse_bool(val, c.close_to_background)
             "launch_on_login" => c.launch_on_login = parse_bool(val, c.launch_on_login)
             "start_hidden" => c.start_hidden = parse_bool(val, c.start_hidden)

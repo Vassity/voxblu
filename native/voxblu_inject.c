@@ -325,10 +325,31 @@ static void *clipboard_restore_thread(void *arg) {
     return NULL;
 }
 
+static int send_enter_key(void) {
+    if (is_wayland()) {
+        if (voxblu_env_has_tool("wtype")) {
+            char *argv[] = { "wtype", "-k", "Return", NULL };
+            return run_argv_quiet(argv);
+        }
+        if (voxblu_env_has_tool("ydotool")) {
+            char *argv[] = { "ydotool", "key", "28:1", "28:0", NULL };
+            return run_argv_quiet(argv);
+        }
+        return -1;
+    }
+    if (voxblu_env_has_tool("xdotool")) {
+        char *argv[] = { "xdotool", "key", "--clearmodifiers", "Return", NULL };
+        return run_argv_quiet(argv);
+    }
+    return -1;
+}
+
 int voxblu_output_text(const char *text,
                        int32_t mode,
                        int32_t paste_delay_ms,
                        int32_t restore_clipboard,
+                       int32_t restore_delay_ms,
+                       int32_t auto_enter,
                        char *status_out,
                        size_t status_cap) {
     if (!text || !text[0]) {
@@ -337,6 +358,9 @@ int voxblu_output_text(const char *text,
     }
     if (paste_delay_ms < 0) paste_delay_ms = 0;
     if (paste_delay_ms > 1000) paste_delay_ms = 1000;
+    if (restore_delay_ms <= 0) restore_delay_ms = 850;
+    if (restore_delay_ms < 150) restore_delay_ms = 150;
+    if (restore_delay_ms > 5000) restore_delay_ms = 5000;
 
     if (mode == 2) {
         /* Direct type mode without modifying clipboard */
@@ -347,19 +371,22 @@ int voxblu_output_text(const char *text,
                 "--", (char *)text, NULL
             };
             if (run_argv_quiet(argv) == 0) {
-                if (status_out && status_cap) snprintf(status_out, status_cap, "Typed");
+                if (auto_enter) { voxblu_sleep_ms(30); send_enter_key(); }
+                if (status_out && status_cap) snprintf(status_out, status_cap, auto_enter ? "Typed + Enter" : "Typed");
                 return 0;
             }
         } else if (is_wayland() && voxblu_env_has_tool("ydotool")) {
             char *argv[] = { "ydotool", "type", "--", (char *)text, NULL };
             if (run_argv_quiet(argv) == 0) {
-                if (status_out && status_cap) snprintf(status_out, status_cap, "Typed");
+                if (auto_enter) { voxblu_sleep_ms(30); send_enter_key(); }
+                if (status_out && status_cap) snprintf(status_out, status_cap, auto_enter ? "Typed + Enter" : "Typed");
                 return 0;
             }
         } else if (!is_wayland() && voxblu_env_has_tool("xdotool")) {
             char *argv[] = { "xdotool", "type", "--clearmodifiers", "--delay", "1", "--", (char *)text, NULL };
             if (run_argv_quiet(argv) == 0) {
-                if (status_out && status_cap) snprintf(status_out, status_cap, "Typed");
+                if (auto_enter) { voxblu_sleep_ms(30); send_enter_key(); }
+                if (status_out && status_cap) snprintf(status_out, status_cap, auto_enter ? "Typed + Enter" : "Typed");
                 return 0;
             }
         }
@@ -414,13 +441,17 @@ int voxblu_output_text(const char *text,
 
     voxblu_sleep_ms((uint32_t)paste_delay_ms);
     if (send_paste_chord(chord_kind) == 0) {
+        if (auto_enter) {
+            voxblu_sleep_ms(35);
+            send_enter_key();
+        }
         if (restore_clipboard && had_saved && saved) {
-            /* Generous restore delay so Electron/Chromium/chat apps always finish reading the clipboard. */
+            /* Configurable restore delay so Electron/Chromium/chat apps always finish reading the clipboard. */
             RestoreJob *job = (RestoreJob *)malloc(sizeof(RestoreJob));
             if (job) {
                 job->saved = saved;
                 job->gen = my_gen;
-                job->delay_ms = 850u;
+                job->delay_ms = (uint32_t)restore_delay_ms;
                 pthread_t th;
                 if (pthread_create(&th, NULL, clipboard_restore_thread, job) == 0) {
                     pthread_detach(th);
@@ -431,7 +462,9 @@ int voxblu_output_text(const char *text,
             }
         }
         free(saved);
-        if (status_out && status_cap) snprintf(status_out, status_cap, "%s", label);
+        if (status_out && status_cap) {
+            snprintf(status_out, status_cap, auto_enter ? "%s + Enter" : "%s", label);
+        }
         return 0;
     }
 

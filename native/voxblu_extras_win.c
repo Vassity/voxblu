@@ -45,8 +45,11 @@ int voxblu_write_wav_16k(const char *path, const float *pcm, size_t n) {
 }
 
 int voxblu_remove_dir_r(const char *path) { (void)path; return 0; }
-int voxblu_play_chime(int32_t kind, int32_t volume_pct) { (void)kind; (void)volume_pct; return 0; }
-int voxblu_set_system_mute(int32_t mute) { (void)mute; return 0; }
+int voxblu_play_chime(int32_t kind, int32_t volume_pct, int32_t style, const char *output_device) {
+    (void)kind; (void)volume_pct; (void)style; (void)output_device;
+    return 0;
+}
+int voxblu_set_system_mute(int32_t mute, const char *output_device) { (void)mute; (void)output_device; return 0; }
 int voxblu_autostart_get(void) { return 0; }
 int voxblu_autostart_set(int32_t enable) { (void)enable; return 0; }
 
@@ -56,12 +59,20 @@ int voxblu_open_url(const char *url) {
     return 0;
 }
 
+int voxblu_open_path(const char *path) {
+    if (!path || !path[0] || strstr(path, "..") != NULL) return -1;
+    DWORD attr = GetFileAttributesA(path);
+    if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY)) return -1;
+    ShellExecuteA(NULL, "explore", path, NULL, NULL, SW_SHOWNORMAL);
+    return 0;
+}
+
 int voxblu_ext_engine_ready(const char *runtime_dir) { (void)runtime_dir; return 0; }
 int voxblu_ext_model_ready(const char *engine_id, const char *model_dir) { (void)engine_id; (void)model_dir; return 0; }
 int voxblu_ext_transcribe(const char *runtime_dir, const char *engine_id, const char *model_dir,
-                          const float *pcm, size_t n, const char *lang, int32_t use_gpu,
+                          const float *pcm, size_t n, const char *lang, int32_t use_gpu, int32_t num_threads,
                           char *text_out, size_t text_cap, int64_t *elapsed_ms_out, char *err, size_t err_cap) {
-    (void)runtime_dir; (void)engine_id; (void)model_dir; (void)pcm; (void)n; (void)lang; (void)use_gpu;
+    (void)runtime_dir; (void)engine_id; (void)model_dir; (void)pcm; (void)n; (void)lang; (void)use_gpu; (void)num_threads;
     if (text_out && text_cap) text_out[0] = '\0';
     if (elapsed_ms_out) *elapsed_ms_out = 0;
     if (err && err_cap) snprintf(err, err_cap, "External sherpa-onnx runner currently available on Linux/macOS");

@@ -9,22 +9,34 @@ test "config TOML round-trip preserves all user choices" {
         auto_paragraphs: false
         auto_detect_lang: true
         ext_gpu_provider: true
+        cpu_threads: 6u32
         mic_device: "plughw:1,0"
+        output_device: "easyeffects_sink"
+        mic_gain_pct: 150
+        auto_stop_secs: 3u32
         beam_width: 1u32
         low_cpu: true
         max_duration_secs: 90u32
         trigger_mode: .PushToTalk
         hotkey: "Ctrl+Space"
         ptt_hotkey: "F8"
+        cancel_hotkey: "F12"
+        paste_last_hotkey: "Ctrl+Shift+Y"
         hotkey_tested: true
         output_mode: .CtrlShiftV
         paste_delay_ms: 85
         restore_clipboard: false
+        clipboard_restore_ms: 1500
+        auto_enter: true
         trailing_space: false
+        auto_capitalize: false
+        strip_fillers: true
         sound_feedback: false
         sound_volume_pct: 80
+        chime_style: "crisp-bell"
         mute_while_recording: true
         save_history: false
+        history_max_items: 500u32
         close_to_background: false
         launch_on_login: true
         start_hidden: true
@@ -53,22 +65,34 @@ test "config TOML round-trip preserves all user choices" {
     assert !got.auto_paragraphs
     assert got.auto_detect_lang
     assert got.ext_gpu_provider
+    assert got.cpu_threads == 6u32
     assert got.mic_device == "plughw:1,0"
+    assert got.output_device == "easyeffects_sink"
+    assert got.mic_gain_pct == 150
+    assert got.auto_stop_secs == 3u32
     assert got.beam_width == 1u32
     assert got.low_cpu
     assert got.max_duration_secs == 90u32
     assert got.trigger_mode == .PushToTalk
     assert got.hotkey == "Ctrl+Space"
     assert got.ptt_hotkey == "F8"
+    assert got.cancel_hotkey == "F12"
+    assert got.paste_last_hotkey == "Ctrl+Shift+Y"
     assert got.hotkey_tested
     assert got.output_mode == .CtrlShiftV
     assert got.paste_delay_ms == 85
     assert !got.restore_clipboard
+    assert got.clipboard_restore_ms == 1500
+    assert got.auto_enter
     assert !got.trailing_space
+    assert !got.auto_capitalize
+    assert got.strip_fillers
     assert !got.sound_feedback
     assert got.sound_volume_pct == 80
+    assert got.chime_style == "crisp-bell"
     assert got.mute_while_recording
     assert !got.save_history
+    assert got.history_max_items == 500u32
     assert !got.close_to_background
     assert got.launch_on_login
     assert got.start_hidden
@@ -175,6 +199,48 @@ test "dictionary formatting and text finalization" {
     assert f1 == "hello VoxBlu "
     let f2 = voxblu.state.finalize_text("   ", "a=b", true)
     assert f2 == ""
+    let f3 = voxblu.state.finalize_text_opts("um hello uh world erm.", "", false, true, true)
+    assert f3 == "Hello world."
+    assert voxblu.state.capitalize_first("lowercase start") == "Lowercase start"
+    assert voxblu.state.remove_fillers("uh okay hmm let's go um!") == "okay let's go!"
+}
+
+test "custom hotkey normalizer, modifier toggle, and action snippets" {
+    assert voxblu.hotkey.normalize_custom_combo("ctrl + shift + d", false) == .Ok("Ctrl+Shift+D")
+    assert voxblu.hotkey.normalize_custom_combo("super + ;", false) == .Ok("Super+Semicolon")
+    assert voxblu.hotkey.normalize_custom_combo("f13", false) == .Ok("F13")
+    assert voxblu.hotkey.normalize_custom_combo("ralt", false) == .Ok("RightAlt")
+    assert voxblu.hotkey.normalize_custom_combo("opt + `", true) == .Ok("Alt+Grave")
+    assert voxblu.hotkey.normalize_custom_combo("win + k", false) == .Ok("Super+K")
+    assert voxblu.hotkey.normalize_custom_combo("cmd + k", true) == .Ok("Cmd+K")
+    assert voxblu.hotkey.normalize_custom_combo("a", false) is .Err(_)
+    assert voxblu.hotkey.normalize_custom_combo("", false) is .Err(_)
+    assert voxblu.hotkey.normalize_custom_combo("Ctrl+", false) is .Err(_)
+    let toggled = voxblu.hotkey.toggle_mod_in_combo("Ctrl+D", "shift", false)
+    assert toggled == "Ctrl+Shift+D"
+    assert voxblu.hotkey.combo_has_mod(toggled, "shift")
+    assert voxblu.hotkey.toggle_mod_in_combo("", "ctrl", false) == "Ctrl"
+    assert !voxblu.hotkey.combo_has_mod("", "super")
+    assert voxblu.hotkey.hyprland_conf_action_snippet("Ctrl+Shift+Y", "paste-last").contains("voxblu-ctl paste-last")
+    assert voxblu.hotkey.hyprland_lua_action_snippet("Escape", "cancel").contains("voxblu-ctl cancel")
+    assert voxblu.hotkey.sway_action_snippet("RightAlt", "cancel").contains("Alt_R exec voxblu-ctl cancel")
+}
+
+test "history pruning keeps newest entries" {
+    let items: Vec<voxblu.history.Entry> = []
+    let i: u64 = 1u64
+    while i <= 5u64 {
+        items.push(voxblu.history.Entry {
+            id: i, timestamp_ms: 0i64, duration_ms: 0i64, transcribe_ms: 0i64,
+            language: "en", model_id: "tiny", output_mode: "smart-paste", text: "item ${i}"
+        })
+        i += 1u64
+    }
+    let kept = voxblu.history.prune_entries(items, 2u32)
+    assert kept.len() == 2u64
+    assert kept[0].id == 4u64
+    assert kept[1].id == 5u64
+    assert voxblu.history.prune_entries(items, 0u32).len() == 5u64
 }
 
 test "history JSONL round-trip, search, and delete" {

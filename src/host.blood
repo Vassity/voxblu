@@ -35,6 +35,11 @@ pub struct PostStatusRaw {
     pub error: [u8; 256] = [0u8; 256]
 }
 
+pub struct AudioDevice {
+    pub id: str
+    pub label: str
+}
+
 @repr(transparent) @derive(Copy, Eq)
 pub struct AsrPtr { priv raw: u64 }
 
@@ -59,10 +64,12 @@ pub extern service Host {
     fn audio_start(device: std.ffi.CStr) -> i32 = "voxblu_audio_start"
     fn audio_stop() = "voxblu_audio_stop"
     fn audio_is_recording() -> i32 = "voxblu_audio_is_recording"
+    fn audio_set_gain(gain_pct: i32) = "voxblu_audio_set_gain"
     fn audio_read(mut out: [f32]) -> u64 = "voxblu_audio_read"
     fn audio_get_meter(mut out: voxblu.host.MeterRaw) = "voxblu_audio_get_meter"
     fn audio_get_wave_ring(mut out: [f32]) -> u64 = "voxblu_audio_get_wave_ring"
     fn audio_list_devices(mut out: [u8]) -> i32 = "voxblu_audio_list_devices"
+    fn audio_list_outputs(mut out: [u8]) -> i32 = "voxblu_audio_list_outputs"
     fn audio_last_error(mut out: [u8]) -> i32 = "voxblu_audio_last_error"
 
     // Clipboard / Injection / Compositor
@@ -74,6 +81,8 @@ pub extern service Host {
         mode: i32,
         paste_delay_ms: i32,
         restore_clipboard: i32,
+        restore_delay_ms: i32,
+        auto_enter: i32,
         mut status_out: [u8]
     ) -> i32 = "voxblu_output_text"
 
@@ -146,11 +155,12 @@ pub extern service Host {
 
     // Handy-parity extras
     fn remove_dir_r(path: std.ffi.CStr) -> i32 = "voxblu_remove_dir_r"
-    fn play_chime(kind: i32, volume_pct: i32) -> i32 = "voxblu_play_chime"
-    fn set_system_mute(mute: i32) -> i32 = "voxblu_set_system_mute"
+    fn play_chime(kind: i32, volume_pct: i32, style: i32, output_device: std.ffi.CStr) -> i32 = "voxblu_play_chime"
+    fn set_system_mute(mute: i32, output_device: std.ffi.CStr) -> i32 = "voxblu_set_system_mute"
     fn autostart_get() -> i32 = "voxblu_autostart_get"
     fn autostart_set(enable: i32) -> i32 = "voxblu_autostart_set"
     fn open_url(url: std.ffi.CStr) -> i32 = "voxblu_open_url"
+    fn open_path(path: std.ffi.CStr) -> i32 = "voxblu_open_path"
     fn ext_engine_ready(runtime_dir: std.ffi.CStr) -> i32 = "voxblu_ext_engine_ready"
     fn ext_model_ready(engine_id: std.ffi.CStr, model_dir: std.ffi.CStr) -> i32 = "voxblu_ext_model_ready"
     fn ext_transcribe(
@@ -160,6 +170,7 @@ pub extern service Host {
         pcm: [f32],
         lang: std.ffi.CStr,
         use_gpu: i32,
+        num_threads: i32,
         mut text_out: [u8],
         mut elapsed_ms_out: i64,
         mut err: [u8]
@@ -273,21 +284,57 @@ pub fn has_tool(name: str) -> bool needs { voxblu.host.Host } {
     }
 }
 
-pub fn list_mics() -> Vec<str> needs { voxblu.host.Host } {
-    let buf: Vec<u8> = Vec.filled(4096u64, 0u8)
-    let n = voxblu.host.Host.audio_list_devices(mut buf)
-    let out: Vec<str> = []
-    if n <= 0 {
-        out.push("default")
-        return out
-    }
-    let text = cbuf_to_str(buf[0..n.to_u64()])
-    for line in text.lines() {
+priv fn parse_device_lines(raw: str) -> Vec<voxblu.host.AudioDevice> {
+    let out: Vec<voxblu.host.AudioDevice> = []
+    for line in raw.lines() {
         let t = line.trim()
-        if !t.is_empty() { out.push(t.clone()) }
+        if t.is_empty() { continue }
+        match try { t.find("\t")? } {
+            .Ok(tab) => {
+                let id = t[0..tab].trim().clone()
+                let lbl = t[(tab + 1u64)..t.len()].trim().clone()
+                if !id.is_empty() {
+                    out.push(AudioDevice { id: id.clone(), label: if lbl.is_empty() { id } else { lbl } })
+                }
+            }
+            .Err(_) => {
+                out.push(AudioDevice { id: t.clone(), label: if t == "default" { "System Default" } else { t.clone() } })
+            }
+        }
     }
-    if out.is_empty() { out.push("default") }
+    if out.is_empty() {
+        out.push(AudioDevice { id: "default", label: "System Default" })
+    }
     out
+}
+
+pub fn list_input_devices() -> Vec<voxblu.host.AudioDevice> needs { voxblu.host.Host } {
+    let buf: Vec<u8> = Vec.filled(8192u64, 0u8)
+    let n = voxblu.host.Host.audio_list_devices(mut buf)
+    if n <= 0 { return [AudioDevice { id: "default", label: "System Default" }] }
+    parse_device_lines(cbuf_to_str(buf[0..n.to_u64()]))
+}
+
+pub fn list_output_devices() -> Vec<voxblu.host.AudioDevice> needs { voxblu.host.Host } {
+    let buf: Vec<u8> = Vec.filled(8192u64, 0u8)
+    let n = voxblu.host.Host.audio_list_outputs(mut buf)
+    if n <= 0 { return [AudioDevice { id: "default", label: "System Default" }] }
+    parse_device_lines(cbuf_to_str(buf[0..n.to_u64()]))
+}
+
+pub fn list_mics() -> Vec<str> needs { voxblu.host.Host } {
+    let out: Vec<str> = []
+    for d in list_input_devices() {
+        out.push(d.id.clone())
+    }
+    out
+}
+
+pub fn device_label(devs: [voxblu.host.AudioDevice], id: str) -> str {
+    for d in devs {
+        if d.id == id { return d.label.clone() }
+    }
+    if id.is_empty() || id == "default" { "System Default" } else { id.clone() }
 }
 
 pub fn start_audio(device: str) -> (bool, str) needs { voxblu.host.Host } {
@@ -318,12 +365,51 @@ pub fn copy_clipboard(text: str) -> bool needs { voxblu.host.Host } {
     }
 }
 
-pub fn output_text(text: str, mode: i32, delay_ms: i32, restore: bool) -> (bool, str) needs { voxblu.host.Host } {
+pub fn output_text(
+    text: str,
+    mode: i32,
+    delay_ms: i32,
+    restore: bool,
+    restore_delay_ms: i32,
+    auto_enter: bool,
+) -> (bool, str) needs { voxblu.host.Host } {
     provide { std.mem.Arena } {
         let .Ok(ct) = try { std.ffi.CStr.from_str(text)? } else { return (false, "Invalid text") }
         let sbuf: Vec<u8> = Vec.filled(256u64, 0u8)
-        let rc = voxblu.host.Host.output_text(ct, mode, delay_ms, if restore { 1 } else { 0 }, mut sbuf)
+        let rc = voxblu.host.Host.output_text(
+            ct,
+            mode,
+            delay_ms,
+            if restore { 1 } else { 0 },
+            restore_delay_ms,
+            if auto_enter { 1 } else { 0 },
+            mut sbuf,
+        )
         (rc == 0, cbuf_to_str(sbuf))
+    }
+}
+
+pub fn play_chime_on(kind: i32, vol_pct: i32, style: i32, output_device: str) needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let dev = if output_device.trim().is_empty() { "default" } else { output_device.trim() }
+        if (try { std.ffi.CStr.from_str(dev)? }) is .Ok(cd) {
+            let _ = voxblu.host.Host.play_chime(kind, vol_pct, style, cd)
+        }
+    }
+}
+
+pub fn set_system_mute_on(mute: i32, output_device: str) -> i32 needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let dev = if output_device.trim().is_empty() { "default" } else { output_device.trim() }
+        let .Ok(cd) = try { std.ffi.CStr.from_str(dev)? } else { return -1 }
+        voxblu.host.Host.set_system_mute(mute, cd)
+    }
+}
+
+pub fn open_path(path: str) -> bool needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cp) = try { std.ffi.CStr.from_str(path)? } else { return false }
+        voxblu.host.Host.open_path(cp) == 0
     }
 }
 
@@ -389,6 +475,7 @@ pub fn ext_transcribe(
     pcm: [f32],
     lang: str,
     use_gpu: bool,
+    num_threads: i32,
 ) -> Result<(str, i64), str> needs { voxblu.host.Host } {
     provide { std.mem.Arena } {
         let .Ok(cr) = try { std.ffi.CStr.from_str(runtime_dir)? } else { return .Err("Invalid runtime path") }
@@ -399,7 +486,7 @@ pub fn ext_transcribe(
         let ebuf: Vec<u8> = Vec.filled(512u64, 0u8)
         let elapsed: i64 = 0i64
         let rc = voxblu.host.Host.ext_transcribe(
-            cr, ce, cm, pcm, cl, if use_gpu { 1 } else { 0 }, mut tbuf, mut elapsed, mut ebuf
+            cr, ce, cm, pcm, cl, if use_gpu { 1 } else { 0 }, num_threads, mut tbuf, mut elapsed, mut ebuf
         )
         if rc != 0 {
             return .Err(cbuf_to_str(ebuf))

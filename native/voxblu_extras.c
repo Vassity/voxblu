@@ -79,12 +79,39 @@ int voxblu_remove_dir_r(const char *path) {
 typedef struct ChimeJob {
     int32_t kind; /* 0=start, 1=stop, 2=pasted, 3=error */
     int32_t volume_pct;
+    int32_t style; /* 0=marimba, 1=soft-pop, 2=crisp-bell, 3=subtle-click */
+    char output_device[256];
 } ChimeJob;
+
+static int run_player_argv(char *const argv[]) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        int devnull = open("/dev/null", O_RDWR);
+        if (devnull >= 0) {
+            dup2(devnull, STDIN_FILENO);
+            dup2(devnull, STDOUT_FILENO);
+            dup2(devnull, STDERR_FILENO);
+            close(devnull);
+        }
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    if (pid > 0) {
+        int st = 0;
+        while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+        return (WIFEXITED(st) && WEXITSTATUS(st) == 0) ? 0 : -1;
+    }
+    return -1;
+}
 
 static void *chime_thread(void *arg) {
     ChimeJob *job = (ChimeJob *)arg;
     int32_t kind = job->kind;
+    int32_t style = job->style;
+    if (style < 0 || style > 3) style = 0;
     float gain = (float)(job->volume_pct < 0 ? 0 : (job->volume_pct > 100 ? 100 : job->volume_pct)) / 100.0f;
+    char target[256];
+    snprintf(target, sizeof(target), "%s", job->output_device);
     free(job);
     if (gain <= 0.01f) return NULL;
 
@@ -92,11 +119,10 @@ static void *chime_thread(void *arg) {
     if (voxblu_xdg_runtime_dir(rt, sizeof(rt)) != 0) return NULL;
     voxblu_mkdir_p(rt);
     char wav[600];
-    snprintf(wav, sizeof(wav), "%s/chime-%d.wav", rt, (int)kind);
+    snprintf(wav, sizeof(wav), "%s/chime-%d-%d.wav", rt, (int)style, (int)kind);
 
-    /* Synthesize gentle two-note sine marimba chimes (~140-180 ms) */
     const size_t sr = 16000u;
-    size_t total = (kind == 2) ? 3200u : 2400u;
+    size_t total = (style == 3) ? 640u : ((style == 1) ? 1400u : ((kind == 2) ? 3200u : 2400u));
     float *pcm = (float *)calloc(total, sizeof(float));
     if (!pcm) return NULL;
 
@@ -109,58 +135,83 @@ static void *chime_thread(void *arg) {
     size_t half = total / 2u;
     for (size_t i = 0; i < total; i++) {
         double t = (double)i / (double)sr;
-        float freq = (i < half) ? f1 : f2;
-        size_t li = (i < half) ? i : (i - half);
-        size_t len = (i < half) ? half : (total - half);
-        double lt = (double)li / (double)len;
-        double env = sin(3.14159265 * (lt < 0.08 ? lt / 0.08 * 0.5 : 0.5)) * exp(-lt * 4.2);
-        pcm[i] = (float)(sin(pi2 * freq * t) * env * 0.30 * gain);
+        double s = 0.0;
+        if (style == 1) {
+            /* soft-pop: quick warm pitch bend */
+            double lt = (double)i / (double)total;
+            double f = (kind == 1 || kind == 3) ? (f1 * (1.0 - 0.35 * lt)) : (f1 * (0.72 + 0.38 * lt));
+            double env = sin(3.14159265 * (lt < 0.12 ? lt / 0.12 * 0.5 : 0.5)) * exp(-lt * 5.2);
+            s = sin(pi2 * f * t) * env * 0.34;
+        } else if (style == 2) {
+            /* crisp-bell: bright harmonic chime */
+            double lt = (double)i / (double)total;
+            double f = (kind == 1) ? f2 : ((kind == 3) ? 261.63 : f1);
+            double env = exp(-lt * 3.8);
+            s = (sin(pi2 * f * t) + 0.35 * sin(pi2 * f * 2.0 * t) * exp(-lt * 6.0)) * env * 0.24;
+        } else if (style == 3) {
+            /* subtle-click: tiny tactile tick */
+            double lt = (double)i / (double)total;
+            double f = (kind == 0) ? 1400.0 : ((kind == 1) ? 980.0 : ((kind == 2) ? 1680.0 : 420.0));
+            double env = exp(-lt * 10.0);
+            s = sin(pi2 * f * t) * env * 0.28;
+        } else {
+            /* marimba: warm two-note chime */
+            float freq = (i < half) ? f1 : f2;
+            size_t li = (i < half) ? i : (i - half);
+            size_t len = (i < half) ? half : (total - half);
+            double lt = (double)li / (double)len;
+            double env = sin(3.14159265 * (lt < 0.08 ? lt / 0.08 * 0.5 : 0.5)) * exp(-lt * 4.2);
+            s = sin(pi2 * freq * t) * env * 0.30;
+        }
+        pcm[i] = (float)(s * gain);
     }
     int wrc = voxblu_write_wav_16k(wav, pcm, total);
     free(pcm);
     if (wrc != 0) return NULL;
 
-    const char *player = NULL;
+    int has_target = (target[0] != '\0' && strcmp(target, "default") != 0);
 #ifdef __APPLE__
-    player = "afplay";
+    char *argv[] = { "afplay", wav, NULL };
+    (void)has_target;
+    (void)run_player_argv(argv);
 #else
-    if (voxblu_env_has_tool("pw-play")) player = "pw-play";
-    else if (voxblu_env_has_tool("paplay")) player = "paplay";
-    else if (voxblu_env_has_tool("aplay")) player = "aplay";
+    if (voxblu_env_has_tool("pw-play")) {
+        if (has_target) {
+            char *argv[] = { "pw-play", "--target", target, wav, NULL };
+            if (run_player_argv(argv) == 0) return NULL;
+        }
+        char *fb[] = { "pw-play", wav, NULL };
+        (void)run_player_argv(fb);
+    } else if (voxblu_env_has_tool("paplay")) {
+        if (has_target) {
+            char dev_arg[300];
+            snprintf(dev_arg, sizeof(dev_arg), "--device=%s", target);
+            char *argv[] = { "paplay", dev_arg, wav, NULL };
+            if (run_player_argv(argv) == 0) return NULL;
+        }
+        char *fb[] = { "paplay", wav, NULL };
+        (void)run_player_argv(fb);
+    } else if (voxblu_env_has_tool("aplay")) {
+        if (has_target) {
+            char *argv[] = { "aplay", "-q", "-D", target, wav, NULL };
+            if (run_player_argv(argv) == 0) return NULL;
+        }
+        char *fb[] = { "aplay", "-q", wav, NULL };
+        (void)run_player_argv(fb);
+    }
 #endif
-    if (!player) return NULL;
-
-    pid_t pid = fork();
-    if (pid == 0) {
-        int devnull = open("/dev/null", O_RDWR);
-        if (devnull >= 0) {
-            dup2(devnull, STDIN_FILENO);
-            dup2(devnull, STDOUT_FILENO);
-            dup2(devnull, STDERR_FILENO);
-            close(devnull);
-        }
-        if (strcmp(player, "aplay") == 0) {
-            char *argv[] = { (char *)player, "-q", wav, NULL };
-            execvp(argv[0], argv);
-        } else {
-            char *argv[] = { (char *)player, wav, NULL };
-            execvp(argv[0], argv);
-        }
-        _exit(127);
-    }
-    if (pid > 0) {
-        int st = 0;
-        while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
-    }
     return NULL;
 }
 
-int voxblu_play_chime(int32_t kind, int32_t volume_pct) {
+int voxblu_play_chime(int32_t kind, int32_t volume_pct, int32_t style, const char *output_device) {
     if (volume_pct <= 0) return 0;
     ChimeJob *job = (ChimeJob *)malloc(sizeof(ChimeJob));
     if (!job) return -1;
     job->kind = kind;
     job->volume_pct = volume_pct;
+    job->style = style;
+    snprintf(job->output_device, sizeof(job->output_device), "%s",
+             (output_device && output_device[0]) ? output_device : "default");
     pthread_t th;
     if (pthread_create(&th, NULL, chime_thread, job) != 0) {
         free(job);
@@ -171,8 +222,10 @@ int voxblu_play_chime(int32_t kind, int32_t volume_pct) {
 }
 
 /* ---- Optional Mute Output Audio While Recording ---- */
+#ifndef __APPLE__
 static pthread_mutex_t g_mute_mu = PTHREAD_MUTEX_INITIALIZER;
 static int g_we_muted = 0;
+static char g_muted_sink[256] = "";
 
 static int run_out_cmd(char *const argv[], char *out, size_t cap) {
     int pfd[2];
@@ -202,25 +255,42 @@ static int run_out_cmd(char *const argv[], char *out, size_t cap) {
     while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
     return (WIFEXITED(st) && WEXITSTATUS(st) == 0) ? 0 : -1;
 }
+#endif
 
-int voxblu_set_system_mute(int32_t mute) {
+int voxblu_set_system_mute(int32_t mute, const char *output_device) {
 #ifdef __APPLE__
-    (void)mute;
+    (void)mute; (void)output_device;
     return 0;
 #else
     pthread_mutex_lock(&g_mute_mu);
+    int has_dev = (output_device && output_device[0] && strcmp(output_device, "default") != 0);
     if (mute) {
         if (g_we_muted) { pthread_mutex_unlock(&g_mute_mu); return 0; }
         char out[128];
         out[0] = '\0';
         int already_muted = 0;
-        if (voxblu_env_has_tool("wpctl")) {
+        if (has_dev && voxblu_env_has_tool("pactl")) {
+            char *q[] = { "pactl", "get-sink-mute", (char *)output_device, NULL };
+            if (run_out_cmd(q, out, sizeof(out)) == 0) {
+                if (strstr(out, "yes") != NULL) already_muted = 1;
+                if (!already_muted) {
+                    char *s[] = { "pactl", "set-sink-mute", (char *)output_device, "1", NULL };
+                    if (run_out_cmd(s, NULL, 0) == 0) {
+                        g_we_muted = 1;
+                        snprintf(g_muted_sink, sizeof(g_muted_sink), "%s", output_device);
+                    }
+                }
+            }
+        } else if (voxblu_env_has_tool("wpctl")) {
             char *q[] = { "wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@", NULL };
             if (run_out_cmd(q, out, sizeof(out)) == 0) {
                 if (strstr(out, "MUTED") != NULL) already_muted = 1;
                 if (!already_muted) {
                     char *s[] = { "wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1", NULL };
-                    if (run_out_cmd(s, NULL, 0) == 0) g_we_muted = 1;
+                    if (run_out_cmd(s, NULL, 0) == 0) {
+                        g_we_muted = 1;
+                        g_muted_sink[0] = '\0';
+                    }
                 }
             }
         } else if (voxblu_env_has_tool("pactl")) {
@@ -229,13 +299,19 @@ int voxblu_set_system_mute(int32_t mute) {
                 if (strstr(out, "yes") != NULL) already_muted = 1;
                 if (!already_muted) {
                     char *s[] = { "pactl", "set-sink-mute", "@DEFAULT_SINK@", "1", NULL };
-                    if (run_out_cmd(s, NULL, 0) == 0) g_we_muted = 1;
+                    if (run_out_cmd(s, NULL, 0) == 0) {
+                        g_we_muted = 1;
+                        g_muted_sink[0] = '\0';
+                    }
                 }
             }
         }
     } else {
         if (g_we_muted) {
-            if (voxblu_env_has_tool("wpctl")) {
+            if (g_muted_sink[0] && voxblu_env_has_tool("pactl")) {
+                char *s[] = { "pactl", "set-sink-mute", g_muted_sink, "0", NULL };
+                run_out_cmd(s, NULL, 0);
+            } else if (voxblu_env_has_tool("wpctl")) {
                 char *s[] = { "wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0", NULL };
                 run_out_cmd(s, NULL, 0);
             } else if (voxblu_env_has_tool("pactl")) {
@@ -243,6 +319,7 @@ int voxblu_set_system_mute(int32_t mute) {
                 run_out_cmd(s, NULL, 0);
             }
             g_we_muted = 0;
+            g_muted_sink[0] = '\0';
         }
     }
     pthread_mutex_unlock(&g_mute_mu);
@@ -333,6 +410,28 @@ int voxblu_open_url(const char *url) {
     int st = 0;
     while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
     return (WIFEXITED(st) && WEXITSTATUS(st) == 0) ? 0 : -1;
+}
+
+int voxblu_open_path(const char *path) {
+    if (!path || !path[0] || strstr(path, "..") != NULL) return -1;
+    struct stat st;
+    if (stat(path, &st) != 0 || !S_ISDIR(st.st_mode)) return -1;
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        int devnull = open("/dev/null", O_RDWR);
+        if (devnull >= 0) { dup2(devnull, 0); dup2(devnull, 1); dup2(devnull, 2); close(devnull); }
+#ifdef __APPLE__
+        char *argv[] = { "open", (char *)path, NULL };
+#else
+        char *argv[] = { "xdg-open", (char *)path, NULL };
+#endif
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    int wst = 0;
+    while (waitpid(pid, &wst, 0) < 0 && errno == EINTR) {}
+    return (WIFEXITED(wst) && WEXITSTATUS(wst) == 0) ? 0 : -1;
 }
 
 /* ---- Safe .tar.bz2 extraction (zero shell strings) ---- */
@@ -458,6 +557,7 @@ int voxblu_ext_transcribe(const char *runtime_dir,
                           size_t n,
                           const char *lang,
                           int32_t use_gpu,
+                          int32_t num_threads,
                           char *text_out,
                           size_t text_cap,
                           int64_t *elapsed_ms_out,
@@ -485,10 +585,15 @@ int voxblu_ext_transcribe(const char *runtime_dir,
     snprintf(bin, sizeof(bin), "%s/bin/sherpa-onnx-offline", runtime_dir);
     snprintf(libdir, sizeof(libdir), "%s/lib", runtime_dir);
 
-    long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
-    int threads = (ncpu > 0) ? (int)(ncpu / 2) : 4;
-    if (threads < 4) threads = 4;
-    if (threads > 8) threads = 8;
+    int threads = num_threads;
+    if (threads <= 0) {
+        long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
+        threads = (ncpu > 0) ? (int)(ncpu / 2) : 4;
+        if (threads < 4) threads = 4;
+        if (threads > 8) threads = 8;
+    } else if (threads > 16) {
+        threads = 16;
+    }
 
     char arg_thr[64], arg_prov[64];
     snprintf(arg_thr, sizeof(arg_thr), "--num-threads=%d", threads);

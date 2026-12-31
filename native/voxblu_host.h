@@ -35,10 +35,12 @@ typedef struct VoxbluMeter {
 int voxblu_audio_start(const char *device);
 void voxblu_audio_stop(void);
 int voxblu_audio_is_recording(void);
+void voxblu_audio_set_gain(int32_t gain_pct);
 size_t voxblu_audio_read(float *out, size_t max_samples);
 void voxblu_audio_get_meter(VoxbluMeter *out);
 size_t voxblu_audio_get_wave_ring(float *out, size_t max_cols);
 int voxblu_audio_list_devices(char *out, size_t cap);
+int voxblu_audio_list_outputs(char *out, size_t cap);
 int voxblu_audio_last_error(char *out, size_t cap);
 int voxblu_read_wav_16k(const char *path, float **out_pcm, size_t *out_len, char *err, size_t err_cap);
 void voxblu_free_pcm(float *pcm);
@@ -59,6 +61,8 @@ int voxblu_output_text(const char *text,
                        int32_t mode,
                        int32_t paste_delay_ms,
                        int32_t restore_clipboard,
+                       int32_t restore_delay_ms,
+                       int32_t auto_enter,
                        char *status_out,
                        size_t status_cap);
 
@@ -135,11 +139,12 @@ int voxblu_asr_transcribe_wav(VoxbluAsr *a,
 /* ---- Handy-parity extras: WAV write, external sherpa-onnx runner, chimes, mute, autostart, URL, updater, post-process ---- */
 int voxblu_write_wav_16k(const char *path, const float *pcm, size_t n);
 int voxblu_remove_dir_r(const char *path);
-int voxblu_play_chime(int32_t kind, int32_t volume_pct);
-int voxblu_set_system_mute(int32_t mute);
+int voxblu_play_chime(int32_t kind, int32_t volume_pct, int32_t style, const char *output_device);
+int voxblu_set_system_mute(int32_t mute, const char *output_device);
 int voxblu_autostart_get(void);
 int voxblu_autostart_set(int32_t enable);
 int voxblu_open_url(const char *url);
+int voxblu_open_path(const char *path);
 int voxblu_ext_engine_ready(const char *runtime_dir);
 int voxblu_ext_model_ready(const char *engine_id, const char *model_dir);
 int voxblu_ext_transcribe(const char *runtime_dir,
@@ -149,6 +154,7 @@ int voxblu_ext_transcribe(const char *runtime_dir,
                           size_t n,
                           const char *lang,
                           int32_t use_gpu,
+                          int32_t num_threads,
                           char *text_out,
                           size_t text_cap,
                           int64_t *elapsed_ms_out,

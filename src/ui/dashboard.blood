@@ -29,6 +29,11 @@ pub enum Msg {
     ActivateExtEngine(u64)
     DeleteExtEngine(u64)
     ToggleExtGpu
+    SelectModelFilter(u64)
+    EditModelSearch(ui.FieldChange)
+    ToggleModelSpecs
+    SelectExtLanguage(u64)
+    CycleCpuThreads
     CancelDownload
     ActivatePack(u64)
     DeletePack(u64)
@@ -41,19 +46,32 @@ pub enum Msg {
     SelectAccent(u64)
     ToggleLiveCaption
     CycleOpacity
+    SelectHotkeySlot(u64)
     BeginHotkeyCapture
     CancelHotkeyCapture
     SelectHotkeyPreset(u64)
+    EditCustomHotkey(ui.FieldChange)
+    ToggleCustomMod(u64)
+    ApplyCustomHotkey
+    ClearOptionalHotkey
     SelectSnippetTab(u64)
     SelectOutputMode(u64)
     SelectTriggerMode(u64)
     CyclePasteDelay
     ToggleRestoreClipboard
+    CycleClipboardRestoreMs
+    ToggleAutoEnter
     ToggleTrailingSpace
+    ToggleAutoCapitalize
+    ToggleStripFillers
     CycleMaxDuration
     ToggleSoundFeedback
+    SelectChimeStyle(u64)
     CycleSoundVolume
+    TestOutput
     ToggleMuteWhileRec
+    CycleMicGain
+    CycleAutoStop
     EditTestPad(ui.FieldChange)
     ClearTestPad
     CopySnippet(u64)
@@ -62,6 +80,7 @@ pub enum Msg {
     DeleteHistory(u64)
     ClearHistory
     ToggleSaveHistory
+    CycleHistoryLimit
     EditTerms(ui.FieldChange)
     EditReplacements(ui.FieldChange)
     TogglePostProcess
@@ -71,6 +90,7 @@ pub enum Msg {
     EditPostKey(ui.FieldChange)
     EditPostPrompt(ui.FieldChange)
     SelectMic(u64)
+    SelectOutputDevice(u64)
     SelectBeam(u64)
     ToggleLowCpu
     ToggleCloseToBg
@@ -80,6 +100,9 @@ pub enum Msg {
     CheckUpdatesNow
     DismissUpdate
     OpenUpdateUrl
+    OpenConfigDir
+    OpenModelsDir
+    CopyDiagnostics
     ToggleTheme
     SetTheme(voxblu.config.AppTheme)
     ResetConfig
@@ -103,7 +126,8 @@ pub struct DashboardModel {
     pub meter_rms: f32 = 0.0
     pub meter_dbfs: f32 = -120.0
     pub wave_ring: Vec<f32> = []
-    pub mics: Vec<str> = []
+    pub input_devices: Vec<voxblu.host.AudioDevice> = []
+    pub output_devices: Vec<voxblu.host.AudioDevice> = []
     pub session_kind: str = "unknown"
     pub has_wl_copy: bool = false
     pub has_wtype: bool = false
@@ -112,6 +136,12 @@ pub struct DashboardModel {
     pub has_xdotool: bool = false
     pub history: Vec<voxblu.history.Entry> = []
     pub history_query: ui.TextField = ui.TextField {}
+    pub model_filter: u64 = 0u64
+    pub model_search: ui.TextField = ui.TextField {}
+    pub show_model_specs: bool = false
+    pub custom_hotkey_field: ui.TextField = ui.TextField {}
+    pub hotkey_slot: u64 = 0u64
+    pub hotkey_error: str = ""
     pub terms_field: ui.TextField = ui.TextField {}
     pub repl_field: ui.TextField = ui.TextField {}
     pub test_pad: ui.TextField = ui.TextField {}
@@ -291,14 +321,14 @@ priv fn step_card(
 priv fn tab_heading(t: voxblu.ui.Tab) -> (str, str) {
     match t {
         .Start => ("Start", "Dictate straight into any focused chat, editor, or terminal")
-        .Models => ("Models", "Compare speed, accuracy, and install TinyASR or heavy GPU/ONNX engines")
-        .Audio => ("Audio", "Microphone input, VU meter, sound chimes, and auto-mute")
-        .Hotkey => ("Hotkey", "Shortcut, paste method, clipboard handling, and live Test Area")
+        .Models => ("Models", "Fast CPU packs & 1-click GPU/ONNX engines, side by side")
+        .Audio => ("Audio", "Microphone input, speaker output, gain, chimes, and auto-stop")
+        .Hotkey => ("Hotkey", "Custom shortcuts, paste behavior, extra actions, and Test Area")
         .Overlay => ("Overlay", "Tune Blu, floating HUD animations, position, and colors")
-        .Dictionary => ("Dictionary", "Boost custom vocabulary and auto-replace phrases")
+        .Dictionary => ("Dictionary", "Text formatting, boosted words, and auto-replace rules")
         .PostProcess => ("Post-Process", "Optional local Ollama or LLM cleanup (off by default)")
         .History => ("History", "Private transcripts with model speed measurements")
-        .Settings => ("Settings", "Themes, updates, startup behavior, diagnostics, and privacy")
+        .Settings => ("Settings", "Themes, updates, startup, folders, diagnostics, and privacy")
     }
 }
 
@@ -513,7 +543,9 @@ priv fn draw_start(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
 
     let engine_ok = if m.cfg.active_engine == "tinyasr" { m.model_loaded && m.vad_installed } else { m.ext_runtime_ready }
     let active_label = if m.cfg.active_engine == "tinyasr" { m.cfg.active_pack } else { m.cfg.active_engine }
-    let mic_ok = !m.mics.is_empty()
+    let mic_ok = !m.input_devices.is_empty()
+    let mic_lbl = voxblu.host.device_label(m.input_devices, m.cfg.mic_device)
+    let out_lbl = voxblu.host.device_label(m.output_devices, m.cfg.output_device)
     let combo = voxblu.hotkey.active_combo(m.cfg)
     let mode_lbl = if m.cfg.trigger_mode is .PushToTalk { "Hold" } else { "Tap" }
     let rec = m.dict_state is .Listening || m.dict_state is .Detecting
@@ -613,7 +645,7 @@ priv fn draw_start(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
             )
         }
         step_card(mut v, "sp-1", "1", "Speech engine", if engine_ok { "Active: ${active_label}" } else { "Pick TinyASR (~32 MB) or Parakeet / Whisper / Qwen3" }, engine_ok, if engine_ok { "Manage" } else { "Choose" }, pal, fonts, .SelectTab(.Models))
-        step_card(mut v, "sp-2", "2", "Microphone", "Input: ${m.cfg.mic_device} · chimes ${if m.cfg.sound_feedback { "on" } else { "off" }}", mic_ok, "Check mic", pal, fonts, .SelectTab(.Audio))
+        step_card(mut v, "sp-2", "2", "Audio devices", "Mic: ${mic_lbl} · Speaker: ${out_lbl}", mic_ok, "Configure", pal, fonts, .SelectTab(.Audio))
         step_card(mut v, "sp-3", "3", "Hotkey & paste", "${mode_lbl} ${combo} → ${voxblu.config.output_mode_label(m.cfg.output_mode)}", m.cfg.hotkey_tested, if m.cfg.hotkey_tested { "Configure" } else { "Set & test" }, pal, fonts, .SelectTab(.Hotkey))
         step_card(mut v, "sp-4", "4", "Overlay look", "${voxblu.config.preset_label(m.cfg.overlay_preset)} · ${voxblu.config.position_label(m.cfg.overlay_position)}", true, "Customize", pal, fonts, .SelectTab(.Overlay))
     }
@@ -650,15 +682,144 @@ priv fn draw_start(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
     }
 }
 
-// ---- 2. MODELS (Speed & Quality Meters + Installable Heavy GPU/ONNX Engines) ----
+// ---- 2. MODELS (Clean, Scannable Cards & Compact Table) ----
+
+priv fn first_segment(s: str) -> str {
+    match try { s.find(" · ")? } {
+        .Ok(ix) => s[0..ix].trim().clone()
+        .Err(_) => s.trim().clone()
+    }
+}
+
+priv fn ext_short_title(id: str, fallback: str) -> str {
+    match id {
+        "parakeet-v3" => "Parakeet v3"
+        "whisper-turbo" => "Whisper v3 Turbo"
+        "qwen3-asr" => "Qwen3-ASR 0.6B"
+        "sense-voice" => "SenseVoice Small"
+        "moonshine-tiny" => "Moonshine Tiny EN"
+        _ => fallback.clone()
+    }
+}
+
+priv fn ext_short_badge(id: str) -> str {
+    match id {
+        "parakeet-v3" => "EU Best"
+        "whisper-turbo" => "99 Langs"
+        "qwen3-asr" => "Top Acc"
+        "sense-voice" => "Fast CJK"
+        "moonshine-tiny" => "Tiny EN"
+        _ => "ONNX"
+    }
+}
+
+pub fn ext_lang_options(engine_id: str) -> Vec<str> {
+    match engine_id {
+        "whisper-turbo" => ["auto", "en", "es", "pt", "fr", "de", "it", "ja", "zh", "ru"]
+        "parakeet-v3" => ["auto", "en", "es", "pt", "fr", "de", "it", "nl", "pl"]
+        "sense-voice" => ["auto", "en", "zh", "ja", "ko", "yue"]
+        "qwen3-asr" => ["auto", "en", "es", "pt", "fr", "de", "ja", "zh"]
+        "moonshine-tiny" => ["en"]
+        _ => ["auto", "en"]
+    }
+}
+
+priv fn draw_ext_engine_card(
+    mut v: ui.View<voxblu.ui.Msg>,
+    ee: voxblu.models.ExtEngine,
+    ei: u64,
+    installed: bool,
+    active: bool,
+    rt_ready: bool,
+    show_specs: bool,
+    pal: voxblu.ui.Palette,
+    fonts: voxblu.ui.FontSlots,
+) {
+    let st = v.style(ui.Style {
+        bg: .Some(if active { pal.hero_from } else { pal.card })
+        border: .Some(if active { pal.accent.with_alpha(0.65) } else { pal.border })
+        border_w: if active { 1.4 } else { 1.0 }
+        radius: 14.0
+        corners: .Squircle
+        pad: ui.Insets.all(14.0)
+    })
+    let chip_st = v.style(ui.Style {
+        bg: .Some(pal.card_alt)
+        border: .Some(pal.border)
+        border_w: 1.0
+        radius: 6.0
+        corners: .Rounded
+        pad: ui.Insets.xy(7.0, 2.5)
+        font: ui.Font.aligned(10.0, fonts.tab_mono, .Center)
+        text_trim: .Cap
+        color: .Some(pal.muted)
+    })
+    v.col("eec-${ei}", ui.Box { w: .Fill, gap: 9.0, style: st }) { mut v =>
+        v.row("eect-${ei}", ui.Box { w: .Fill, gap: 7.0, align: .Center }) { mut v =>
+            v.text("eech-${ei}", ext_short_title(ee.id, ee.title), v.style(ui.Style {
+                font: ui.Font.aligned(13.2, fonts.ui_semi, .Left)
+                color: .Some(pal.text)
+            }))
+            vb_badge(
+                mut v,
+                "eecb-${ei}",
+                ext_short_badge(ee.id),
+                if active { pal.ok } else { pal.accent },
+                if active { pal.ok.with_alpha(0.14) } else { pal.accent_soft },
+                fonts,
+            )
+            v.spacer("eecsp-${ei}", .Fill, .Fixed { pt: 1.0 })
+        }
+        v.row("eecs-${ei}", ui.Box { w: .Fill, gap: 5.0, align: .Center }) { mut v =>
+            v.text("eecsz-${ei}", ee.size_hint, chip_st)
+            v.text("eecrm-${ei}", ee.ram_hint.replace(" RAM", ""), chip_st)
+            v.text("eechw-${ei}", ee.hardware, chip_st)
+        }
+        v.col("eecm-${ei}", ui.Box { w: .Fill, gap: 5.0 }) { mut v =>
+            v.row("eecsp-r-${ei}", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                v.col("eecsplw-${ei}", ui.Box { w: .Fixed { pt: 46.0 } }) { mut v =>
+                    v.text("eecspl-${ei}", "Speed", v.style(ui.Style { font: ui.Font.aligned(10.4, fonts.ui_med, .Left), color: .Some(pal.subtle) }))
+                }
+                vb_meter_compact(mut v, "eecspm-${ei}", ee.speed_score, first_segment(ee.speed_label), pal.ok, pal, fonts)
+            }
+            v.row("eecac-r-${ei}", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                v.col("eecaclw-${ei}", ui.Box { w: .Fixed { pt: 46.0 } }) { mut v =>
+                    v.text("eecacl-${ei}", "Quality", v.style(ui.Style { font: ui.Font.aligned(10.4, fonts.ui_med, .Left), color: .Some(pal.subtle) }))
+                }
+                vb_meter_compact(mut v, "eecacm-${ei}", ee.acc_score, ee.acc_label, pal.accent, pal, fonts)
+            }
+        }
+        if show_specs {
+            v.text("eecdt-${ei}", "${ee.langs_hint} · ${ee.num_style} · ${ee.license}", v.style(ui.Style {
+                font: ui.Font.aligned(10.6, fonts.ui_reg, .Left)
+                color: .Some(pal.muted)
+            }))
+        }
+        v.row("eeca-${ei}", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            if active {
+                vb_badge(mut v, "eeact-${ei}", "Active", pal.ok, pal.ok.with_alpha(0.14), fonts)
+            } else if installed && rt_ready {
+                vb_button(mut v, "eeuse-${ei}", "Use", .Primary, .Sm, pal, fonts, .ActivateExtEngine(ei))
+            } else {
+                vb_button(mut v, "eedl-${ei}", "Install · ${ee.size_hint}", .Secondary, .Sm, pal, fonts, .DownloadExtEngine(ei))
+            }
+            v.spacer("eeasp-${ei}", .Fill, .Fixed { pt: 1.0 })
+            if installed {
+                vb_button(mut v, "eedel-${ei}", "Delete", .Ghost, .Sm, pal, fonts, .DeleteExtEngine(ei))
+            }
+        }
+    }
+}
 
 priv fn draw_models(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, pal: voxblu.ui.Palette) {
     let fonts = m.fonts
-    let cst = card_style(mut v, pal, 18.0)
-    let h_st = v.style(ui.Style { font: ui.Font.aligned(14.0, fonts.ui_semi, .Left), color: .Some(pal.text) })
-    let row_h = v.style(ui.Style { font: ui.Font.aligned(12.8, fonts.ui_semi, .Left), color: .Some(pal.text) })
-    let m_st = v.style(ui.Style { font: ui.Font.aligned(11.6, fonts.ui_reg, .Left), color: .Some(pal.muted) })
-    let mono_st = v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.tab_mono, .Left), color: .Some(pal.subtle) })
+    let cst = card_style(mut v, pal, 16.0)
+    let h_st = v.style(ui.Style { font: ui.Font.aligned(13.6, fonts.ui_semi, .Left), color: .Some(pal.text) })
+    let row_h = v.style(ui.Style { font: ui.Font.aligned(12.5, fonts.ui_semi, .Left), color: .Some(pal.text) })
+    let m_st = v.style(ui.Style { font: ui.Font.aligned(11.3, fonts.ui_reg, .Left), color: .Some(pal.muted) })
+    let mono_st = v.style(ui.Style { font: ui.Font.aligned(10.6, fonts.tab_mono, .Left), color: .Some(pal.subtle) })
+    let packs = voxblu.models.curated_packs()
+    let engines = voxblu.models.ext_engines()
 
     // Live Download Progress
     if m.dl_state == 1 || m.dl_state == 2 {
@@ -678,7 +839,7 @@ priv fn draw_models(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, 
                     let frac = (si + 1u64).to_f32() / segs.to_f32()
                     let lit = m.dl_pct >= frac - 0.02
                     let col = if lit { ui.Color.mix_srgb(pal.accent, pal.accent2, frac) } else { pal.border_strong }
-                    v.rect("dl-s-${si}", ui.Box { w: .Fill, h: .Fixed { pt: 8.0 }, style: v.style(ui.Style { bg: .Some(col), radius: 3.0, corners: .Rounded }) })
+                    v.rect("dl-s-${si}", ui.Box { w: .Fill, h: .Fixed { pt: 7.0 }, style: v.style(ui.Style { bg: .Some(col), radius: 3.0, corners: .Rounded }) })
                     si += 1u64
                 }
             }
@@ -687,121 +848,98 @@ priv fn draw_models(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, 
         v.text("dl-err", "Download failed: ${m.dl_error}", v.style(ui.Style { color: .Some(pal.err), font: ui.Font.aligned(12.2, fonts.ui_med, .Left) }))
     }
 
-    // Guide / Benchmark Legend
-    v.row("md-leg", ui.Box { w: .Fill, gap: 14.0, align: .Center, style: cst }) { mut v =>
-        v.col("ml-l", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-            v.text("ml-h", "How to compare models", row_h)
-            v.text("ml-s", "Higher Speed (× RT) = faster response after speaking. Lower WER = higher accuracy. Est. benchmarks are published reference figures.", m_st)
-        }
-        if m.last_transcribe_ms > 0i64 {
-            vb_badge(mut v, "ml-live", "Measured: ${format_speed(m.last_audio_ms, m.last_transcribe_ms)}", pal.ok, pal.ok.with_alpha(0.14), fonts)
-        }
-    }
-
-    // Best Default Hero Card (TinyASR built-in)
-    let rec_ix = voxblu.models.recommended_pack_index()
-    let packs = voxblu.models.curated_packs()
-    if rec_ix < packs.len() {
-        let rp = packs[rec_ix].clone()
-        let rp_inst = if rec_ix < m.installed_flags.len() { m.installed_flags[rec_ix] } else { false }
-        let rp_act = m.cfg.active_engine == "tinyasr" && rp.id == m.cfg.active_pack && rp_inst && m.vad_installed
-        let hero_st = v.style(ui.Style {
-            gradient: .Some(ui.Gradient { from: pal.hero_from, to: pal.hero_to, vertical: false, rim_alpha: 0.06 })
-            border: .Some(pal.accent.with_alpha(0.45))
-            border_w: 1.0
-            radius: 16.0
-            corners: .Squircle
-            pad: ui.Insets.all(18.0)
-        })
-        v.row("rec-hero", ui.Box { w: .Fill, gap: 14.0, align: .Center, style: hero_st }) { mut v =>
-            v.col("rh-info", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
-                v.row("rh-top", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-                    vb_badge(mut v, "rh-b", "Best All-Around · Built-In", pal.accent, pal.accent_soft, fonts)
-                    v.text("rh-id", "${rp.id} · ${rp.size_mb} · ${rp.ram_hint}", mono_st)
-                }
-                v.text("rh-h", rp.title, h_st)
-                v.row("rh-m", ui.Box { w: .Fill, gap: 16.0, align: .Center }) { mut v =>
-                    vb_meter_pips(mut v, "rh-sp", "Speed", rp.speed_score, rp.speed_label, pal.ok, pal, fonts)
-                    vb_meter_pips(mut v, "rh-ac", "Quality", rp.acc_score, rp.acc_label, pal.accent, pal, fonts)
-                }
-            }
-            if rp_act {
-                vb_badge(mut v, "rh-ok", "Active", pal.ok, pal.ok.with_alpha(0.14), fonts)
-            } else if rp_inst {
-                vb_button(mut v, "rh-use", "Use TinyASR", .Primary, .Md, pal, fonts, .ActivatePack(rec_ix))
-            } else {
-                vb_button(mut v, "rh-dl", "Install (1-click)", .Primary, .Md, pal, fonts, .DownloadPack(rec_ix))
-            }
-        }
-    }
-
-    // Pro & Heavy GPU / ONNX Engines (1-Click Installable!)
-    v.col("ext-card", ui.Box { w: .Fill, gap: 10.0, style: cst }) { mut v =>
-        v.row("ext-top", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-            v.col("ext-th", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                v.text("ext-h", "Pro & Heavy Engines (Parakeet · Whisper · Qwen3 · SenseVoice · Moonshine)", h_st)
-                v.text("ext-s", "1-click install via sherpa-onnx ${voxblu.models.SHERPA_RUNTIME_TAG} (${voxblu.models.SHERPA_RUNTIME_SIZE_MB} shared runtime, auto-installed once)", m_st)
-            }
-            if m.ext_runtime_ready {
-                vb_badge(mut v, "ext-rt", "Runtime Ready", pal.ok, pal.ok.with_alpha(0.14), fonts)
-            } else {
-                vb_button(mut v, "ext-rt-dl", "Install Runtime (${voxblu.models.SHERPA_RUNTIME_SIZE_MB})", .Secondary, .Sm, pal, fonts, .InstallExtRuntime)
-            }
-        }
-        v.row("ext-gpu-row", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
-            vb_switch(mut v, "ext-gpu", "Prefer CUDA GPU provider (requires CUDA-enabled runtime)", m.cfg.ext_gpu_provider, pal, fonts, .ToggleExtGpu)
-        }
-        divider(mut v, "ext-dv0", pal)
-
-        let engines = voxblu.models.ext_engines()
-        let ei: u64 = 0u64
+    // 1. Compact Active Engine Summary + Language Picker
+    let using_tiny = m.cfg.active_engine == "tinyasr"
+    let ext_active_inst = false
+    if !using_tiny {
+        let eci: u64 = 0u64
         for ee in engines {
-            if ei > 0u64 { divider(mut v, "ee-dv-${ei}", pal) }
-            let installed = if ei < m.ext_installed_flags.len() { m.ext_installed_flags[ei] } else { false }
-            let active = m.cfg.active_engine == ee.id && installed && m.ext_runtime_ready
-            v.row_ix(ei + 300u64, ui.Box { w: .Fill, gap: 12.0, align: .Center, pad: ui.Insets.xy(0.0, 6.0) }) { mut v =>
-                v.col("ee-info", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
-                    v.row("ee-tr", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-                        v.text("ee-h", ee.title, row_h)
-                        vb_badge(mut v, "ee-bf", ee.best_for, pal.accent, pal.accent_soft, fonts)
-                        v.text("ee-sz", "${ee.size_hint} · ${ee.ram_hint} · ${ee.hardware}", mono_st)
-                    }
-                    v.text("ee-s", "${ee.langs_hint} · ${ee.num_style} · ${ee.license}", m_st)
-                    v.row("ee-bars", ui.Box { w: .Fill, gap: 16.0, align: .Center }) { mut v =>
-                        vb_meter_pips(mut v, "ee-sp-${ei}", "Speed", ee.speed_score, ee.speed_label, pal.ok, pal, fonts)
-                        vb_meter_pips(mut v, "ee-ac-${ei}", "Quality", ee.acc_score, ee.acc_label, pal.accent, pal, fonts)
-                    }
-                }
-                if active {
-                    vb_badge(mut v, "ee-act", "Active", pal.ok, pal.ok.with_alpha(0.14), fonts)
-                } else if installed && m.ext_runtime_ready {
-                    vb_button(mut v, "ee-use", "Use", .Primary, .Sm, pal, fonts, .ActivateExtEngine(ei))
-                } else {
-                    vb_button(mut v, "ee-dl", "Install", .Secondary, .Sm, pal, fonts, .DownloadExtEngine(ei))
-                }
-                if installed {
-                    vb_button(mut v, "ee-del", "Delete", .Ghost, .Sm, pal, fonts, .DeleteExtEngine(ei))
-                }
+            if ee.id == m.cfg.active_engine && eci < m.ext_installed_flags.len() && m.ext_installed_flags[eci] {
+                ext_active_inst = true
+                break
             }
-            ei += 1u64
+            eci += 1u64
         }
     }
-
-    // Active TinyASR Pack Language Picker
-    if m.cfg.active_engine == "tinyasr" {
-        if voxblu.models.find_pack(m.cfg.active_pack) is .Some(active_p) {
-            let langs = active_p.langs_csv.split(",")
-            v.col("lang-card", ui.Box { w: .Fill, gap: 12.0, style: cst }) { mut v =>
-                v.row("lg-top", ui.Box { w: .Fill, align: .Center, gap: 10.0 }) { mut v =>
-                    v.text("lg-h", "Language · ${active_p.id}", row_h)
-                    v.spacer("lg-sp", .Fill, .Fixed { pt: 1.0 })
-                    vb_switch(mut v, "lg-auto", "Auto-detect", m.cfg.auto_detect_lang, pal, fonts, .ToggleAutoDetect)
-                }
-                v.row("lg-btns", ui.Box { w: .Fill, gap: 7.0 }) { mut v =>
+    let active_ok = if using_tiny { m.model_loaded && m.vad_installed } else { m.ext_runtime_ready && ext_active_inst }
+    let active_name = if using_tiny {
+        match voxblu.models.find_pack(m.cfg.active_pack) {
+            .Some(p) => "TinyASR · ${p.id}"
+            .None => "TinyASR"
+        }
+    } else {
+        match voxblu.models.find_ext_engine(m.cfg.active_engine) {
+            .Some(ee) => ext_short_title(ee.id, ee.title)
+            .None => m.cfg.active_engine.clone()
+        }
+    }
+    let hero_st = v.style(ui.Style {
+        gradient: .Some(ui.Gradient { from: pal.hero_from, to: pal.hero_to, vertical: false, rim_alpha: 0.06 })
+        border: .Some(if active_ok { pal.accent.with_alpha(0.45) } else { pal.warn.with_alpha(0.45) })
+        border_w: 1.0
+        radius: 16.0
+        corners: .Squircle
+        pad: ui.Insets.all(16.0)
+    })
+    v.col("md-active", ui.Box { w: .Fill, gap: 11.0, style: hero_st }) { mut v =>
+        v.row("mda-top", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+            vb_badge(
+                mut v,
+                "mda-bdg",
+                if active_ok { "Active Engine" } else { "Not Installed" },
+                if active_ok { pal.ok } else { pal.warn },
+                if active_ok { pal.ok.with_alpha(0.14) } else { pal.warn.with_alpha(0.16) },
+                fonts,
+            )
+            v.text("mda-name", active_name, h_st)
+            v.spacer("mda-sp", .Fill, .Fixed { pt: 1.0 })
+            if m.last_transcribe_ms > 0i64 {
+                vb_badge(mut v, "mda-spd", format_speed(m.last_audio_ms, m.last_transcribe_ms), pal.ok, pal.ok.with_alpha(0.14), fonts)
+            }
+            if !active_ok && using_tiny {
+                vb_button(mut v, "mda-go", "Install Best (32 MB)", .Primary, .Sm, pal, fonts, .DownloadRecommended)
+            }
+        }
+        // Language picker works for BOTH TinyASR AND external ONNX engines!
+        divider(mut v, "mda-dv", pal)
+        v.row("mda-lg-top", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            v.text("mda-lg-l", "Language", row_h)
+            if using_tiny {
+                if voxblu.models.find_pack(m.cfg.active_pack) is .Some(ap) {
+                    let ls = ap.langs_csv.split(",")
                     let li: u64 = 0u64
-                    for lc in langs {
+                    for lc in ls {
                         let cur = !m.cfg.auto_detect_lang && lc.trim() == m.cfg.language
-                        vb_button(mut v, "lg-${li}", lc.trim(), if cur { .Primary } else { .Secondary }, .Sm, pal, fonts, .SelectLanguage(li))
+                        vb_button(mut v, "lg-${li}", std.text.ascii_upper_str(lc.trim()), if cur { .Primary } else { .Secondary }, .Sm, pal, fonts, .SelectLanguage(li))
+                        li += 1u64
+                    }
+                }
+                v.spacer("mda-lgsp", .Fill, .Fixed { pt: 1.0 })
+                vb_switch(mut v, "lg-auto", "Auto", m.cfg.auto_detect_lang, pal, fonts, .ToggleAutoDetect)
+            } else {
+                let els = ext_lang_options(m.cfg.active_engine)
+                let li: u64 = 0u64
+                let row_limit: u64 = 7u64
+                for lc in els {
+                    if li < row_limit {
+                        let cur = if lc == "auto" { m.cfg.auto_detect_lang || m.cfg.language == "auto" } else { !m.cfg.auto_detect_lang && lc == m.cfg.language }
+                        vb_button(mut v, "elg-${li}", std.text.ascii_upper_str(lc), if cur { .Primary } else { .Secondary }, .Sm, pal, fonts, .SelectExtLanguage(li))
+                    }
+                    li += 1u64
+                }
+                v.spacer("mda-lgsp2", .Fill, .Fixed { pt: 1.0 })
+            }
+        }
+        if !using_tiny {
+            let els2 = ext_lang_options(m.cfg.active_engine)
+            if els2.len() > 7u64 {
+                v.row("mda-lg-r2", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                    v.spacer("mda-r2sp", .Fixed { pt: 64.0 }, .Fixed { pt: 1.0 })
+                    let li: u64 = 7u64
+                    while li < els2.len() {
+                        let lc = els2[li]
+                        let cur = !m.cfg.auto_detect_lang && lc == m.cfg.language
+                        vb_button(mut v, "elg-${li}", std.text.ascii_upper_str(lc), if cur { .Primary } else { .Secondary }, .Sm, pal, fonts, .SelectExtLanguage(li))
                         li += 1u64
                     }
                 }
@@ -809,95 +947,246 @@ priv fn draw_models(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, 
         }
     }
 
-    // TinyASR Companion Modules
-    v.col("comp-card", ui.Box { w: .Fill, gap: 12.0, style: cst }) { mut v =>
-        v.text("comp-h", "TinyASR companion modules", h_st)
-        v.row("c-vad", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
-            v.col("cv-t", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                v.text("cv-h", "Silero VAD · ${voxblu.models.VAD_SIZE_MB}", row_h)
-                v.text("cv-s", "Required · skips silence (auto-installed with any TinyASR pack)", m_st)
-            }
-            if m.vad_installed { vb_badge(mut v, "cv-ok", "Ready", pal.ok, pal.ok.with_alpha(0.14), fonts) }
-            else { vb_button(mut v, "cv-dl", "Install", .Secondary, .Sm, pal, fonts, .DownloadCompanion(0u64)) }
+    // 2. Clean Filter, Search & Specs Toggle Bar
+    v.row("md-bar", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+        vb_segments(mut v, "mf-seg", ["All", "Installed", "Pro", "TinyASR"], m.model_filter, 276.0, pal, fonts) { ix => .SelectModelFilter(ix) }
+        v.col("mf-sw", ui.Box { w: .Fill }) { mut v =>
+            vb_field(mut v, "mf-q", "Filter models or languages…", m.model_search, pal, fonts) { move ch => .EditModelSearch(move ch) }
         }
-        divider(mut v, "c-d1", pal)
-        v.row("c-lid", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
-            v.col("cl-t", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                v.text("cl-h", "TinyLID · ${voxblu.models.LID_SIZE_MB}", row_h)
-                v.text("cl-s", "Recommended · detects 78 languages automatically", m_st)
+        vb_button(mut v, "mf-sp", if m.show_model_specs { "Hide specs" } else { "Specs" }, if m.show_model_specs { .Secondary } else { .Ghost }, .Sm, pal, fonts, .ToggleModelSpecs)
+    }
+
+    let q = std.text.ascii_lower_str(m.model_search.value.trim())
+    let show_pro = m.model_filter == 0u64 || m.model_filter == 1u64 || m.model_filter == 2u64
+    let show_tiny = m.model_filter == 0u64 || m.model_filter == 1u64 || m.model_filter == 3u64
+    let only_installed = m.model_filter == 1u64
+
+    // 3. Pro & Heavy Engines — Clean 2-Column Card Grid
+    if show_pro {
+        let visible_ext: Vec<u64> = []
+        let ei: u64 = 0u64
+        for ee in engines {
+            let inst = if ei < m.ext_installed_flags.len() { m.ext_installed_flags[ei] } else { false }
+            let match_q = q.is_empty()
+                || std.text.ascii_lower_str(ee.title).contains(q)
+                || std.text.ascii_lower_str(ee.id).contains(q)
+                || std.text.ascii_lower_str(ee.langs_hint).contains(q)
+            if (!only_installed || inst) && match_q {
+                visible_ext.push(ei)
             }
-            if m.lid_installed { vb_badge(mut v, "cl-ok", "Ready", pal.ok, pal.ok.with_alpha(0.14), fonts) }
-            else { vb_button(mut v, "cl-dl", "Install", .Secondary, .Sm, pal, fonts, .DownloadCompanion(1u64)) }
+            ei += 1u64
         }
-        divider(mut v, "c-d2", pal)
-        v.row("c-par", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
-            v.col("cp-t", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                v.text("cp-h", "TinyPar · ${voxblu.models.PARA_SIZE_MB}", row_h)
-                v.text("cp-s", "Optional · formats long dictation into paragraphs", m_st)
-            }
-            if m.para_installed {
-                vb_switch(mut v, "cp-sw", "", m.cfg.auto_paragraphs, pal, fonts, .ToggleAutoParagraphs)
-            } else {
-                vb_button(mut v, "cp-dl", "Install", .Secondary, .Sm, pal, fonts, .DownloadCompanion(2u64))
+
+        if !visible_ext.is_empty() || m.model_filter == 2u64 {
+            v.col("ext-sec", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
+                v.row("ext-hdr", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    v.text("ext-h", "Pro Engines (ONNX)", h_st)
+                    if m.ext_runtime_ready {
+                        vb_badge(mut v, "ext-rt", "Runtime Ready", pal.ok, pal.ok.with_alpha(0.14), fonts)
+                    } else {
+                        vb_button(mut v, "ext-rt-dl", "Install Runtime (${voxblu.models.SHERPA_RUNTIME_SIZE_MB})", .Secondary, .Sm, pal, fonts, .InstallExtRuntime)
+                    }
+                    v.spacer("ext-sp", .Fill, .Fixed { pt: 1.0 })
+                    let thr_lbl = if m.cfg.cpu_threads == 0u32 { "Threads: Auto" } else { "Threads: ${m.cfg.cpu_threads}" }
+                    vb_button(mut v, "ext-thr", thr_lbl, .Ghost, .Sm, pal, fonts, .CycleCpuThreads)
+                    vb_switch(mut v, "ext-gpu", "CUDA", m.cfg.ext_gpu_provider, pal, fonts, .ToggleExtGpu)
+                }
+                if visible_ext.is_empty() {
+                    v.text("ext-empty", "No Pro engines match your filter yet.", m_st)
+                } else {
+                    let row_i: u64 = 0u64
+                    while row_i < visible_ext.len() {
+                        v.row("ee-row-${row_i}", ui.Box { w: .Fill, gap: 12.0 }) { mut v =>
+                            let ix1 = visible_ext[row_i]
+                            let ee1 = engines[ix1].clone()
+                            let inst1 = if ix1 < m.ext_installed_flags.len() { m.ext_installed_flags[ix1] } else { false }
+                            let act1 = m.cfg.active_engine == ee1.id && inst1 && m.ext_runtime_ready
+                            draw_ext_engine_card(mut v, ee1, ix1, inst1, act1, m.ext_runtime_ready, m.show_model_specs, pal, fonts)
+                            if row_i + 1u64 < visible_ext.len() {
+                                let ix2 = visible_ext[row_i + 1u64]
+                                let ee2 = engines[ix2].clone()
+                                let inst2 = if ix2 < m.ext_installed_flags.len() { m.ext_installed_flags[ix2] } else { false }
+                                let act2 = m.cfg.active_engine == ee2.id && inst2 && m.ext_runtime_ready
+                                draw_ext_engine_card(mut v, ee2, ix2, inst2, act2, m.ext_runtime_ready, m.show_model_specs, pal, fonts)
+                            } else {
+                                v.spacer("ee-fill-${row_i}", .Fill, .Fixed { pt: 1.0 })
+                            }
+                        }
+                        row_i += 2u64
+                    }
+                }
             }
         }
     }
 
-    // All TinyASR Packs (with Speed & Quality meters!)
-    v.col("pk-list", ui.Box { w: .Fill, gap: 8.0, style: cst }) { mut v =>
-        v.text("pkl-h", "All TinyASR CPU packs (live streaming)", h_st)
-        let i: u64 = 0u64
+    // 4. TinyASR CPU Packs — Clean Scannable Table
+    if show_tiny {
+        let visible_pk: Vec<u64> = []
+        let pi: u64 = 0u64
         for p in packs {
-            if i > 0u64 { divider(mut v, "pk-dv-${i}", pal) }
-            let installed = if i < m.installed_flags.len() { m.installed_flags[i] } else { false }
-            let active = m.cfg.active_engine == "tinyasr" && p.id == m.cfg.active_pack && installed
-            v.row_ix(i + 10u64, ui.Box { w: .Fill, gap: 10.0, align: .Center, pad: ui.Insets.xy(0.0, 6.0) }) { mut v =>
-                v.col("pk-info", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
-                    v.row("pk-tr", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-                        v.text("pk-h", p.title, row_h)
-                        if !p.badge.is_empty() {
-                            vb_badge(mut v, "pk-bdg", p.badge, if p.recommended { pal.accent } else { pal.muted }, if p.recommended { pal.accent_soft } else { pal.pill_bg }, fonts)
-                        }
-                        v.text("pk-sz", "${p.size_mb} · ${p.ram_hint}", mono_st)
-                    }
-                    v.row("pk-bars", ui.Box { w: .Fill, gap: 16.0, align: .Center }) { mut v =>
-                        vb_meter_pips(mut v, "pk-sp-${i}", "Speed", p.speed_score, p.speed_label, pal.ok, pal, fonts)
-                        vb_meter_pips(mut v, "pk-ac-${i}", "Quality", p.acc_score, p.acc_label, pal.accent, pal, fonts)
-                    }
+            let inst = if pi < m.installed_flags.len() { m.installed_flags[pi] } else { false }
+            let match_q = q.is_empty()
+                || std.text.ascii_lower_str(p.title).contains(q)
+                || std.text.ascii_lower_str(p.id).contains(q)
+                || std.text.ascii_lower_str(p.langs_csv).contains(q)
+            if (!only_installed || inst) && match_q {
+                visible_pk.push(pi)
+            }
+            pi += 1u64
+        }
+
+        if !visible_pk.is_empty() || m.model_filter == 3u64 {
+            v.col("pk-list", ui.Box { w: .Fill, gap: 6.0, style: cst }) { mut v =>
+                v.row("pkl-top", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    v.text("pkl-h", "TinyASR Packs (CPU · Live Streaming)", h_st)
+                    v.spacer("pkl-sp", .Fill, .Fixed { pt: 1.0 })
+                    v.text("pkl-cnt", "${visible_pk.len()} packs · 31–39 MB", mono_st)
                 }
-                if active {
-                    vb_badge(mut v, "pk-act", "Active", pal.ok, pal.ok.with_alpha(0.14), fonts)
-                } else if installed {
-                    vb_button(mut v, "pk-use", "Use", .Primary, .Sm, pal, fonts, .ActivatePack(i))
+                if visible_pk.is_empty() {
+                    v.text("pk-empty", "No TinyASR packs match your filter.", m_st)
                 } else {
-                    vb_button(mut v, "pk-dl", "Install", .Secondary, .Sm, pal, fonts, .DownloadPack(i))
-                }
-                if installed {
-                    vb_button(mut v, "pk-del", "Delete", .Ghost, .Sm, pal, fonts, .DeletePack(i))
+                    // Single crisp column header row
+                    let hdr_lbl = v.style(ui.Style { font: ui.Font.aligned(10.0, fonts.ui_semi, .Left), color: .Some(pal.subtle) })
+                    let hdr_r = v.style(ui.Style { font: ui.Font.aligned(10.0, fonts.ui_semi, .Right), color: .Some(pal.subtle) })
+                    v.row("pk-cols", ui.Box { w: .Fill, gap: 10.0, align: .Center, pad: ui.Insets.xy(0.0, 4.0) }) { mut v =>
+                        v.col("pc-nmw", ui.Box { w: .Fill }) { mut v => v.text("pc-nm", "PACK & LANGUAGES", hdr_lbl) }
+                        v.col("pc-szw", ui.Box { w: .Fixed { pt: 58.0 } }) { mut v => v.text("pc-sz", "SIZE", hdr_lbl) }
+                        v.col("pc-spw", ui.Box { w: .Fixed { pt: 108.0 } }) { mut v => v.text("pc-sp", "SPEED", hdr_lbl) }
+                        v.col("pc-acw", ui.Box { w: .Fixed { pt: 126.0 } }) { mut v => v.text("pc-ac", "QUALITY", hdr_lbl) }
+                        v.col("pc-actw", ui.Box { w: .Fixed { pt: 118.0 }, align: .End }) { mut v => v.text("pc-act", "ACTION", hdr_r) }
+                    }
+                    let vi: u64 = 0u64
+                    for idx in visible_pk {
+                        divider(mut v, "pk-dv-${idx}", pal)
+                        let p = packs[idx].clone()
+                        let installed = if idx < m.installed_flags.len() { m.installed_flags[idx] } else { false }
+                        let active = m.cfg.active_engine == "tinyasr" && p.id == m.cfg.active_pack && installed
+                        let chip_st = v.style(ui.Style {
+                            bg: .Some(pal.card_alt)
+                            radius: 5.0
+                            corners: .Rounded
+                            pad: ui.Insets.xy(5.0, 1.5)
+                            font: ui.Font.aligned(9.5, fonts.tab_mono, .Center)
+                            text_trim: .Cap
+                            color: .Some(pal.muted)
+                        })
+                        v.row_ix(idx + 10u64, ui.Box { w: .Fill, gap: 10.0, align: .Center, pad: ui.Insets.xy(0.0, 5.0) }) { mut v =>
+                            v.col("pk-info", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+                                v.row("pk-tr", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                    v.text("pk-h", p.title, row_h)
+                                    if p.recommended {
+                                        vb_badge(mut v, "pk-bdg", "Best", pal.accent, pal.accent_soft, fonts)
+                                    }
+                                }
+                                v.row("pk-lgs", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                                    let li: u64 = 0u64
+                                    for lc in p.langs_csv.split(",") {
+                                        v.text("pk-lc-${idx}-${li}", std.text.ascii_upper_str(lc.trim()), chip_st)
+                                        li += 1u64
+                                    }
+                                    if m.show_model_specs {
+                                        v.text("pk-rm-${idx}", "${p.ram_hint} · ${p.summary}", mono_st)
+                                    }
+                                }
+                            }
+                            v.col("pk-szw-${idx}", ui.Box { w: .Fixed { pt: 58.0 } }) { mut v =>
+                                v.text("pk-sz-${idx}", p.size_mb.replace(".0", ""), v.style(ui.Style { font: ui.Font.aligned(10.8, fonts.tab_mono, .Left), color: .Some(pal.muted) }))
+                            }
+                            v.row("pk-spw-${idx}", ui.Box { w: .Fixed { pt: 108.0 }, align: .Center }) { mut v =>
+                                vb_meter_compact(mut v, "pk-sp-${idx}", p.speed_score, first_segment(p.speed_label), pal.ok, pal, fonts)
+                            }
+                            v.row("pk-acw-${idx}", ui.Box { w: .Fixed { pt: 126.0 }, align: .Center }) { mut v =>
+                                vb_meter_compact(mut v, "pk-ac-${idx}", p.acc_score, p.acc_label.replace("est. ", ""), pal.accent, pal, fonts)
+                            }
+                            v.row("pk-actw-${idx}", ui.Box { w: .Fixed { pt: 118.0 }, gap: 5.0, align: .Center, justify: .End }) { mut v =>
+                                if active {
+                                    vb_badge(mut v, "pk-act", "Active", pal.ok, pal.ok.with_alpha(0.14), fonts)
+                                } else if installed {
+                                    vb_button(mut v, "pk-use", "Use", .Primary, .Sm, pal, fonts, .ActivatePack(idx))
+                                } else {
+                                    vb_button(mut v, "pk-dl", "Install", .Secondary, .Sm, pal, fonts, .DownloadPack(idx))
+                                }
+                                if installed {
+                                    vb_button(mut v, "pk-del", "×", .Ghost, .Sm, pal, fonts, .DeletePack(idx))
+                                }
+                            }
+                        }
+                        vi += 1u64
+                    }
                 }
             }
-            i += 1u64
         }
     }
+
+    // 5. TinyASR Companion Modules — Compact 3-Column Row
+    if m.model_filter == 0u64 || m.model_filter == 3u64 {
+        let mini_card = v.style(ui.Style {
+            bg: .Some(pal.card)
+            border: .Some(pal.border)
+            border_w: 1.0
+            radius: 13.0
+            corners: .Squircle
+            pad: ui.Insets.all(13.0)
+        })
+        v.row("comp-row", ui.Box { w: .Fill, gap: 11.0 }) { mut v =>
+            v.col("c-vad", ui.Box { w: .Fill, gap: 6.0, style: mini_card }) { mut v =>
+                v.row("cv-top", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                    v.text("cv-h", "Silero VAD", row_h)
+                    v.spacer("cv-sp", .Fill, .Fixed { pt: 1.0 })
+                    v.text("cv-sz", voxblu.models.VAD_SIZE_MB, mono_st)
+                }
+                v.text("cv-s", "Skips silence · required", m_st)
+                if m.vad_installed { vb_badge(mut v, "cv-ok", "Ready", pal.ok, pal.ok.with_alpha(0.14), fonts) }
+                else { vb_button(mut v, "cv-dl", "Install", .Secondary, .Sm, pal, fonts, .DownloadCompanion(0u64)) }
+            }
+            v.col("c-lid", ui.Box { w: .Fill, gap: 6.0, style: mini_card }) { mut v =>
+                v.row("cl-top", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                    v.text("cl-h", "TinyLID", row_h)
+                    v.spacer("cl-sp", .Fill, .Fixed { pt: 1.0 })
+                    v.text("cl-sz", voxblu.models.LID_SIZE_MB, mono_st)
+                }
+                v.text("cl-s", "Auto-detects 78 langs", m_st)
+                if m.lid_installed { vb_badge(mut v, "cl-ok", "Ready", pal.ok, pal.ok.with_alpha(0.14), fonts) }
+                else { vb_button(mut v, "cl-dl", "Install", .Secondary, .Sm, pal, fonts, .DownloadCompanion(1u64)) }
+            }
+            v.col("c-par", ui.Box { w: .Fill, gap: 6.0, style: mini_card }) { mut v =>
+                v.row("cp-top", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                    v.text("cp-h", "TinyPar", row_h)
+                    v.spacer("cp-sp", .Fill, .Fixed { pt: 1.0 })
+                    v.text("cp-sz", voxblu.models.PARA_SIZE_MB, mono_st)
+                }
+                v.text("cp-s", "Auto paragraph breaks", m_st)
+                if m.para_installed {
+                    vb_switch(mut v, "cp-sw", if m.cfg.auto_paragraphs { "On" } else { "Off" }, m.cfg.auto_paragraphs, pal, fonts, .ToggleAutoParagraphs)
+                } else {
+                    vb_button(mut v, "cp-dl", "Install", .Secondary, .Sm, pal, fonts, .DownloadCompanion(2u64))
+                }
+            }
+        }
+    }
+
+    v.text("md-note", "Speed = × Real-Time (higher is faster) · Quality = published WER/CER (lower is better) · typical laptop CPU.", mono_st)
 }
 
-// ---- 3. AUDIO (VU Meter + Sound Chimes + Mute While Recording + Decoding) ----
+// ---- 3. AUDIO (Mic + Speaker Selection, Gain, Auto-Stop, Chime Styles, Decoding) ----
 
 priv fn draw_audio(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, pal: voxblu.ui.Palette) {
     let fonts = m.fonts
     let cst = card_style(mut v, pal, 18.0)
     let h_st = v.style(ui.Style { font: ui.Font.aligned(14.0, fonts.ui_semi, .Left), color: .Some(pal.text) })
-    let row_h = v.style(ui.Style { font: ui.Font.aligned(12.8, fonts.ui_semi, .Left), color: .Some(pal.text) })
-    let m_st = v.style(ui.Style { font: ui.Font.aligned(11.6, fonts.ui_reg, .Left), color: .Some(pal.muted) })
-    let mono_st = v.style(ui.Style { font: ui.Font.aligned(11.5, fonts.tab_mono, .Right), color: .Some(pal.muted) })
+    let row_h = v.style(ui.Style { font: ui.Font.aligned(12.6, fonts.ui_semi, .Left), color: .Some(pal.text) })
+    let m_st = v.style(ui.Style { font: ui.Font.aligned(11.4, fonts.ui_reg, .Left), color: .Some(pal.muted) })
+    let mono_st = v.style(ui.Style { font: ui.Font.aligned(10.8, fonts.tab_mono, .Left), color: .Some(pal.subtle) })
+    let dbfs_st = v.style(ui.Style { font: ui.Font.aligned(11.5, fonts.tab_mono, .Right), color: .Some(pal.muted) })
 
+    // 1. Live Mic Test + Gain + Silence Auto-Stop
     v.col("au-meter", ui.Box { w: .Fill, gap: 12.0, style: cst }) { mut v =>
         v.row("am-top", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
             v.col("am-t", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
                 v.text("am-h", "Microphone test", h_st)
-                v.text("am-s", if m.mic_testing { "Speak naturally — checking input level" } else { "Check input level without pasting anything" }, m_st)
+                v.text("am-s", if m.mic_testing { "Speak naturally — checking input level" } else { "Check input level on the selected mic without pasting anything" }, m_st)
             }
-            v.text("am-db", if m.meter_dbfs <= -100.0 { "— dBFS" } else { "${m.meter_dbfs.to_i64()} dBFS" }, mono_st)
+            v.text("am-db", if m.meter_dbfs <= -100.0 { "— dBFS" } else { "${m.meter_dbfs.to_i64()} dBFS" }, dbfs_st)
             vb_button(mut v, "am-btn", if m.mic_testing { "Stop test" } else { "Test mic (3s)" }, if m.mic_testing { .Danger } else { .Primary }, .Sm, pal, fonts, .TestMic)
         }
         let lvl = std.num.clamp((m.meter_dbfs + 52.0) / 46.0, 0.0, 1.0)
@@ -920,38 +1209,28 @@ priv fn draw_audio(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
                 si += 1u64
             }
         }
-    }
-
-    // Sound Feedback & Mute While Recording (Handy parity!)
-    v.col("au-fb", ui.Box { w: .Fill, gap: 13.0, style: cst }) { mut v =>
-        v.text("af-h", "Recording feedback", h_st)
-        v.row("af-r1", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
-            v.col("af-t1", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                v.text("af-h1", "Sound chimes", row_h)
-                v.text("af-s1", "Soft audio cues when recording starts, stops, or finishes pasting", m_st)
-            }
-            vb_button(mut v, "af-vol", "Vol ${m.cfg.sound_volume_pct}%", .Secondary, .Sm, pal, fonts, .CycleSoundVolume)
-            vb_switch(mut v, "af-sw", "", m.cfg.sound_feedback, pal, fonts, .ToggleSoundFeedback)
-        }
-        divider(mut v, "af-d1", pal)
-        v.row("af-r2", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
-            v.col("af-t2", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                v.text("af-h2", "Mute background audio while recording", row_h)
-                v.text("af-s2", "Temporarily mutes speakers during dictation (restores automatically)", m_st)
-            }
-            vb_switch(mut v, "af-mu", "", m.cfg.mute_while_recording, pal, fonts, .ToggleMuteWhileRec)
+        v.row("am-tune", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+            v.text("am-gl", "Input gain", m_st)
+            vb_button(mut v, "am-gn", "${m.cfg.mic_gain_pct}%", .Secondary, .Sm, pal, fonts, .CycleMicGain)
+            v.spacer("am-sp", .Fixed { pt: 8.0 }, .Fixed { pt: 1.0 })
+            v.text("am-asl", "Auto-stop on silence", m_st)
+            let as_lbl = if m.cfg.auto_stop_secs == 0u32 { "Off" } else { "${m.cfg.auto_stop_secs}s" }
+            vb_button(mut v, "am-as", as_lbl, .Secondary, .Sm, pal, fonts, .CycleAutoStop)
         }
     }
 
+    // 2. Input Device (Microphone)
     v.col("au-dev", ui.Box { w: .Fill, gap: 9.0, style: cst }) { mut v =>
         v.row("ad-top", ui.Box { w: .Fill, align: .Center }) { mut v =>
-            v.text("ad-h", "Input device", h_st)
-            v.spacer("ad-sp", .Fill, .Fixed { pt: 1.0 })
+            v.col("ad-th", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                v.text("ad-h", "Input device (microphone)", h_st)
+                v.text("ad-s", "Device you speak into — supports PipeWire, USB, Bluetooth & virtual mics", m_st)
+            }
             vb_button(mut v, "ad-ref", "Refresh", .Ghost, .Sm, pal, fonts, .RefreshEnv)
         }
         let mi: u64 = 0u64
-        for dev in m.mics {
-            let active = dev == m.cfg.mic_device
+        for dev in m.input_devices {
+            let active = dev.id == m.cfg.mic_device
             let d_st = v.style(ui.Style {
                 bg: .Some(if active { pal.accent_soft } else { pal.card_alt })
                 hover_bg: .Some(if active { pal.accent_soft } else { pal.card_elev })
@@ -959,12 +1238,16 @@ priv fn draw_audio(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
                 border_w: 1.0
                 radius: 10.0
                 corners: .Squircle
-                pad: ui.Insets.xy(13.0, 10.0)
+                pad: ui.Insets.xy(13.0, 9.0)
             })
             v.row_ix(mi + 50u64, ui.Box { w: .Fill, gap: 9.0, align: .Center, style: d_st }) { mut v =>
                 status_dot(mut v, "md-${mi}", if active { pal.accent } else { pal.subtle }, 7.0)
-                v.text("mt-${mi}", dev, row_h)
-                v.spacer("ms-${mi}", .Fill, .Fixed { pt: 1.0 })
+                v.col("mc-${mi}", ui.Box { w: .Fill, gap: 1.0 }) { mut v =>
+                    v.text("mt-${mi}", dev.label, row_h)
+                    if dev.id != "default" && dev.id != dev.label {
+                        v.text("mid-${mi}", dev.id, mono_st)
+                    }
+                }
                 if active { vb_badge(mut v, "ma-${mi}", "Selected", pal.accent, pal.accent_soft, fonts) }
             }
             v.on_click(.SelectMic(mi))
@@ -972,6 +1255,71 @@ priv fn draw_audio(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
         }
     }
 
+    // 3. Output Device (Speaker / Chimes & Mute Target)
+    v.col("au-out", ui.Box { w: .Fill, gap: 9.0, style: cst }) { mut v =>
+        v.row("ao-top", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            v.col("ao-th", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                v.text("ao-h", "Output device (speaker / headphones)", h_st)
+                v.text("ao-s", "Device where you hear feedback chimes and targeted auto-mute", m_st)
+            }
+            vb_button(mut v, "ao-test", "Test sound", .Secondary, .Sm, pal, fonts, .TestOutput)
+            vb_button(mut v, "ao-ref", "Refresh", .Ghost, .Sm, pal, fonts, .RefreshEnv)
+        }
+        let oi: u64 = 0u64
+        for dev in m.output_devices {
+            let active = dev.id == m.cfg.output_device
+            let d_st = v.style(ui.Style {
+                bg: .Some(if active { pal.accent_soft } else { pal.card_alt })
+                hover_bg: .Some(if active { pal.accent_soft } else { pal.card_elev })
+                border: .Some(if active { pal.accent.with_alpha(0.50) } else { pal.border })
+                border_w: 1.0
+                radius: 10.0
+                corners: .Squircle
+                pad: ui.Insets.xy(13.0, 9.0)
+            })
+            v.row_ix(oi + 150u64, ui.Box { w: .Fill, gap: 9.0, align: .Center, style: d_st }) { mut v =>
+                status_dot(mut v, "od-${oi}", if active { pal.accent } else { pal.subtle }, 7.0)
+                v.col("oc-${oi}", ui.Box { w: .Fill, gap: 1.0 }) { mut v =>
+                    v.text("ot-${oi}", dev.label, row_h)
+                    if dev.id != "default" && dev.id != dev.label {
+                        v.text("oid-${oi}", dev.id, mono_st)
+                    }
+                }
+                if active { vb_badge(mut v, "oa-${oi}", "Selected", pal.accent, pal.accent_soft, fonts) }
+            }
+            v.on_click(.SelectOutputDevice(oi))
+            oi += 1u64
+        }
+    }
+
+    // 4. Sound Feedback & Mute While Recording
+    v.col("au-fb", ui.Box { w: .Fill, gap: 13.0, style: cst }) { mut v =>
+        v.text("af-h", "Recording feedback", h_st)
+        v.row("af-r1", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+            v.col("af-t1", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                v.text("af-h1", "Sound chimes", row_h)
+                v.text("af-s1", "Audio cues when recording starts, stops, or finishes pasting", m_st)
+            }
+            vb_button(mut v, "af-vol", "Vol ${m.cfg.sound_volume_pct}%", .Secondary, .Sm, pal, fonts, .CycleSoundVolume)
+            vb_switch(mut v, "af-sw", "", m.cfg.sound_feedback, pal, fonts, .ToggleSoundFeedback)
+        }
+        v.row("af-sty", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+            v.text("afs-l", "Chime style", m_st)
+            v.spacer("afs-sp", .Fill, .Fixed { pt: 1.0 })
+            let cs_ix: u64 = voxblu.config.chime_style_int(m.cfg.chime_style).to_u64()
+            vb_segments(mut v, "afs-seg", ["Marimba", "Soft Pop", "Bell", "Click"], cs_ix, 332.0, pal, fonts) { ix => .SelectChimeStyle(ix) }
+        }
+        divider(mut v, "af-d1", pal)
+        v.row("af-r2", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+            v.col("af-t2", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                v.text("af-h2", "Mute background audio while recording", row_h)
+                v.text("af-s2", "Mutes the chosen output device during dictation (auto-restores)", m_st)
+            }
+            vb_switch(mut v, "af-mu", "", m.cfg.mute_while_recording, pal, fonts, .ToggleMuteWhileRec)
+        }
+    }
+
+    // 5. Decoding & Performance
     v.col("au-qual", ui.Box { w: .Fill, gap: 14.0, style: cst }) { mut v =>
         v.row("aq-r1", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
             v.col("aq-t1", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
@@ -989,46 +1337,79 @@ priv fn draw_audio(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
             }
             vb_switch(mut v, "aq-cpu", "", m.cfg.low_cpu, pal, fonts, .ToggleLowCpu)
         }
+        divider(mut v, "aq-dv2", pal)
+        v.row("aq-r3", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+            v.col("aq-t3", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                v.text("aq-h3", "CPU threads (TinyASR & ONNX)", row_h)
+                v.text("aq-s3", "Auto uses half of your CPU cores (4–8 threads)", m_st)
+            }
+            let thr_lbl = if m.cfg.cpu_threads == 0u32 { "Auto" } else { "${m.cfg.cpu_threads} threads" }
+            vb_button(mut v, "aq-thr", thr_lbl, .Secondary, .Sm, pal, fonts, .CycleCpuThreads)
+        }
     }
 }
 
-// ---- 4. HOTKEY & PASTE OUTPUT (Handy Parity!) ----
+// ---- 4. HOTKEY & PASTE OUTPUT (Custom Hotkey Builder + Extra Slots + Auto-Enter) ----
+
+priv fn slot_combo(m: voxblu.ui.DashboardModel) -> str {
+    match m.hotkey_slot {
+        1u64 => m.cfg.ptt_hotkey.clone()
+        2u64 => m.cfg.cancel_hotkey.clone()
+        3u64 => m.cfg.paste_last_hotkey.clone()
+        _ => m.cfg.hotkey.clone()
+    }
+}
+
+priv fn slot_title(slot: u64) -> str {
+    match slot {
+        1u64 => "Hold (Push-to-Talk)"
+        2u64 => "Cancel recording"
+        3u64 => "Paste last transcript"
+        _ => "Toggle dictation"
+    }
+}
 
 priv fn draw_hotkey(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, pal: voxblu.ui.Palette) {
     let fonts = m.fonts
     let cst = card_style(mut v, pal, 18.0)
     let h_st = v.style(ui.Style { font: ui.Font.aligned(14.0, fonts.ui_semi, .Left), color: .Some(pal.text) })
-    let row_h = v.style(ui.Style { font: ui.Font.aligned(12.8, fonts.ui_semi, .Left), color: .Some(pal.text) })
-    let m_st = v.style(ui.Style { font: ui.Font.aligned(11.6, fonts.ui_reg, .Left), color: .Some(pal.muted) })
+    let row_h = v.style(ui.Style { font: ui.Font.aligned(12.6, fonts.ui_semi, .Left), color: .Some(pal.text) })
+    let m_st = v.style(ui.Style { font: ui.Font.aligned(11.4, fonts.ui_reg, .Left), color: .Some(pal.muted) })
 
     let is_ptt = m.cfg.trigger_mode is .PushToTalk
     let combo = voxblu.hotkey.active_combo(m.cfg)
+    let ed_combo = slot_combo(m)
+    let ed_is_opt = m.hotkey_slot == 2u64 || m.hotkey_slot == 3u64
+    let is_mac = m.session_kind == "macos"
     let rec = m.dict_state is .Listening || m.dict_state is .Detecting
 
-    // 1. Typing Output (Put front and center so users can pick exactly how text lands!)
+    // 1. Typing Output & Clipboard Handling
     v.col("hk-out", ui.Box { w: .Fill, gap: 13.0, style: cst }) { mut v =>
         v.col("ho-hd", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
             v.text("ho-h", "Paste method & clipboard handling", h_st)
-            v.text("ho-s", "Smart Paste sends Ctrl+V in chats/editors and auto-switches to Ctrl+Shift+V inside terminals on Hyprland.", m_st)
+            v.text("ho-s", "Smart Paste uses Ctrl+V in chats/editors and switches to Ctrl+Shift+V inside terminals on Hyprland.", m_st)
         }
         let om_ix: u64 = match m.cfg.output_mode {
             .SmartPaste => 0u64, .CtrlShiftV => 1u64, .TerminalPaste => 2u64, .DirectType => 3u64, .CopyOnly => 4u64
         }
         vb_segments(mut v, "ho-seg", ["Smart", "Ctrl+Sh+V", "Shift+Ins", "Type", "Copy"], om_ix, 520.0, pal, fonts) { ix => .SelectOutputMode(ix) }
         v.row("ho-opts", ui.Box { w: .Fill, gap: 14.0, align: .Center }) { mut v =>
-            vb_switch(mut v, "ho-rest", "Restore previous clipboard", m.cfg.restore_clipboard, pal, fonts, .ToggleRestoreClipboard)
+            vb_switch(mut v, "ho-rest", "Restore clipboard", m.cfg.restore_clipboard, pal, fonts, .ToggleRestoreClipboard)
+            vb_switch(mut v, "ho-ent", "Auto-Enter (send)", m.cfg.auto_enter, pal, fonts, .ToggleAutoEnter)
             vb_switch(mut v, "ho-sp", "Trailing space", m.cfg.trailing_space, pal, fonts, .ToggleTrailingSpace)
-            v.spacer("ho-sp2", .Fill, .Fixed { pt: 1.0 })
-            vb_button(mut v, "ho-del", "Delay ${m.cfg.paste_delay_ms}ms", .Secondary, .Sm, pal, fonts, .CyclePasteDelay)
-            vb_button(mut v, "ho-max", "Max ${m.cfg.max_duration_secs}s", .Secondary, .Sm, pal, fonts, .CycleMaxDuration)
+        }
+        v.row("ho-opts2", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            vb_button(mut v, "ho-del", "Paste delay: ${m.cfg.paste_delay_ms}ms", .Secondary, .Sm, pal, fonts, .CyclePasteDelay)
+            vb_button(mut v, "ho-rdel", "Restore after: ${m.cfg.clipboard_restore_ms}ms", .Secondary, .Sm, pal, fonts, .CycleClipboardRestoreMs)
+            vb_button(mut v, "ho-max", "Max: ${m.cfg.max_duration_secs}s", .Secondary, .Sm, pal, fonts, .CycleMaxDuration)
         }
         if is_ptt && voxblu.hotkey.combo_has_modifiers(combo) {
-            v.text("ho-modtip", "Tip: ${combo} uses modifiers — VoxBlu automatically waits 220 ms+ and releases Alt/Super before pasting so Ctrl+V isn't turned into Ctrl+Alt+V.", v.style(ui.Style { font: ui.Font.aligned(11.3, fonts.ui_med, .Left), color: .Some(pal.ok) }))
+            v.text("ho-modtip", "Tip: ${combo} uses modifiers — VoxBlu waits 220 ms+ and releases Alt/Super before pasting so Ctrl+V stays clean.", v.style(ui.Style { font: ui.Font.aligned(11.1, fonts.ui_med, .Left), color: .Some(pal.ok) }))
         }
     }
 
-    // 2. Hotkey Picker & Mode
-    v.col("hk-pick", ui.Box { w: .Fill, gap: 13.0, style: cst }) { mut v =>
+    // 2. Personalized Hotkey Builder (Toggle / PTT / Cancel / Paste Last)
+    v.col("hk-pick", ui.Box { w: .Fill, gap: 12.0, style: cst }) { mut v =>
         v.row("hkp-mode", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
             v.col("hkm-t", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
                 v.text("hkm-h", "Trigger mode", h_st)
@@ -1037,33 +1418,77 @@ priv fn draw_hotkey(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, 
             vb_segments(mut v, "hkm-seg", ["Toggle", "Hold (PTT)"], if is_ptt { 1u64 } else { 0u64 }, 224.0, pal, fonts) { ix => .SelectTriggerMode(ix) }
         }
         divider(mut v, "hk-d1", pal)
+        v.row("hk-slot-r", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+            v.text("hks-l", "Edit shortcut", row_h)
+            v.spacer("hks-sp", .Fill, .Fixed { pt: 1.0 })
+            vb_segments(mut v, "hks-seg", ["Toggle", "PTT", "Cancel", "Paste Last"], m.hotkey_slot, 372.0, pal, fonts) { ix => .SelectHotkeySlot(ix) }
+        }
+
         let cap_box = v.style(ui.Style {
             bg: .Some(if m.hotkey_capturing { pal.accent_soft } else { pal.card_alt })
             border: .Some(if m.hotkey_capturing { pal.accent } else { pal.border_strong })
             border_w: if m.hotkey_capturing { 1.5 } else { 1.0 }
             radius: 13.0
             corners: .Squircle
-            pad: ui.Insets.xy(16.0, 13.0)
+            pad: ui.Insets.xy(16.0, 12.0)
         })
         v.row("hkp-box", ui.Box { w: .Fill, gap: 12.0, align: .Center, style: cap_box }) { mut v =>
             v.col("hkb-l", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                v.text("hkb-h", if m.hotkey_capturing { "Press your shortcut now…" } else { "Active shortcut" }, row_h)
-                v.text("hkb-s", if m.hotkey_capturing { "Use Ctrl/Alt/Super + key, or F1–F12 · Esc cancels" } else { "Click Change to record any key combination" }, m_st)
+                v.text("hkb-h", if m.hotkey_capturing { "Press your shortcut now…" } else { slot_title(m.hotkey_slot) }, row_h)
+                v.text("hkb-s", if m.hotkey_capturing { "Press Ctrl/Alt/Super + key, or F1–F12 · Esc cancels" } else { "Record live OR type any custom shortcut below" }, m_st)
             }
             if !m.hotkey_capturing {
-                vb_keycap_row(mut v, "hkb-kc", combo, pal, fonts, false)
-                vb_button(mut v, "hkb-rec", "Change", .Primary, .Sm, pal, fonts, .BeginHotkeyCapture)
+                if ed_combo.is_empty() {
+                    vb_badge(mut v, "hkb-none", "Not set", pal.muted, pal.pill_bg, fonts)
+                } else {
+                    vb_keycap_row(mut v, "hkb-kc", ed_combo, pal, fonts, false)
+                }
+                vb_button(mut v, "hkb-rec", "Record", .Primary, .Sm, pal, fonts, .BeginHotkeyCapture)
+                if ed_is_opt && !ed_combo.is_empty() {
+                    vb_button(mut v, "hkb-clropt", "Clear", .Ghost, .Sm, pal, fonts, .ClearOptionalHotkey)
+                }
             } else {
                 vb_button(mut v, "hkb-can", "Cancel", .Secondary, .Sm, pal, fonts, .CancelHotkeyCapture)
             }
         }
-        v.row("hk-pre", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-            v.text("hpr-l", "Quick picks", m_st)
-            let presets = if is_ptt { voxblu.hotkey.ptt_presets() } else { voxblu.hotkey.toggle_presets() }
-            let pi: u64 = 0u64
-            for pr in presets {
-                vb_button(mut v, "hpr-${pi}", pr, if pr == combo { .Primary } else { .Ghost }, .Sm, pal, fonts, .SelectHotkeyPreset(pi))
-                pi += 1u64
+
+        // Direct custom shortcut input + clickable modifier chips!
+        v.row("hk-cust", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            v.col("hkc-inw", ui.Box { w: .Fill }) { mut v =>
+                vb_field(mut v, "hkc-in", "Type custom: e.g. Super+Shift+D, Ctrl+;, F13, RightAlt, Mouse4", m.custom_hotkey_field, pal, fonts) { move ch => .EditCustomHotkey(move ch) }
+            }
+            vb_button(mut v, "hkc-save", "Save key", .Primary, .Sm, pal, fonts, .ApplyCustomHotkey)
+        }
+        v.row("hk-mods", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            v.text("hkm-ml", "Modifiers", m_st)
+            let cur_txt = m.custom_hotkey_field.value
+            let sup_lbl = if is_mac { "Cmd" } else { "Super" }
+            vb_button(mut v, "hm-sup", sup_lbl, if voxblu.hotkey.combo_has_mod(cur_txt, "super") { .Primary } else { .Secondary }, .Sm, pal, fonts, .ToggleCustomMod(0u64))
+            vb_button(mut v, "hm-ctl", "Ctrl", if voxblu.hotkey.combo_has_mod(cur_txt, "ctrl") { .Primary } else { .Secondary }, .Sm, pal, fonts, .ToggleCustomMod(1u64))
+            vb_button(mut v, "hm-alt", "Alt", if voxblu.hotkey.combo_has_mod(cur_txt, "alt") { .Primary } else { .Secondary }, .Sm, pal, fonts, .ToggleCustomMod(2u64))
+            vb_button(mut v, "hm-shf", "Shift", if voxblu.hotkey.combo_has_mod(cur_txt, "shift") { .Primary } else { .Secondary }, .Sm, pal, fonts, .ToggleCustomMod(3u64))
+            v.spacer("hm-sp", .Fill, .Fixed { pt: 1.0 })
+            v.text("hm-hnt", "Supports F1–F24, CapsLock, RightAlt, RightCtrl, punctuation", v.style(ui.Style { font: ui.Font.aligned(10.2, fonts.mono, .Right), color: .Some(pal.subtle) }))
+        }
+        if !m.hotkey_error.is_empty() {
+            v.text("hk-err", m.hotkey_error, v.style(ui.Style { font: ui.Font.aligned(11.3, fonts.ui_med, .Left), color: .Some(pal.err) }))
+        }
+
+        if m.hotkey_slot == 0u64 || m.hotkey_slot == 1u64 || m.hotkey_slot == 2u64 {
+            v.row("hk-pre", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                v.text("hpr-l", "Quick picks", m_st)
+                let presets: Vec<str> = if m.hotkey_slot == 1u64 {
+                    voxblu.hotkey.ptt_presets()
+                } else if m.hotkey_slot == 2u64 {
+                    ["Escape", "Ctrl+Escape", "F12"]
+                } else {
+                    voxblu.hotkey.toggle_presets()
+                }
+                let pi: u64 = 0u64
+                for pr in presets {
+                    vb_button(mut v, "hpr-${pi}", pr, if pr == ed_combo { .Primary } else { .Ghost }, .Sm, pal, fonts, .SelectHotkeyPreset(pi))
+                    pi += 1u64
+                }
             }
         }
     }
@@ -1125,17 +1550,37 @@ priv fn draw_hotkey(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, 
         v.row("hkb-top", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
             v.col("hkb-info", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
                 v.text("hkb-hh", "Bind globally (uses fast voxblu-ctl helper)", h_st)
-                v.text("hkb-ss", "Paste into your desktop shortcut config to dictate in any app", m_st)
+                v.text("hkb-ss", "Paste into your desktop shortcut config so your custom keys work in any app", m_st)
             }
             vb_button(mut v, "hkb-ref", "Refresh", .Ghost, .Sm, pal, fonts, .RefreshEnv)
         }
         vb_segments(mut v, "sn-seg", ["Hyprland", "Hyprland Lua", "Sway", "Command"], m.snippet_tab, 420.0, pal, fonts) { ix => .SelectSnippetTab(ix) }
-        let snippet = match m.snippet_tab {
+        let base_snip = match m.snippet_tab {
             1u64 => voxblu.hotkey.hyprland_lua_snippet(combo, m.cfg.trigger_mode)
             2u64 => voxblu.hotkey.sway_snippet(combo, m.cfg.trigger_mode)
             3u64 => voxblu.hotkey.command_snippet(m.cfg.trigger_mode)
             _ => voxblu.hotkey.hyprland_conf_snippet(combo, m.cfg.trigger_mode)
         }
+        let extra_snips: Vec<str> = [base_snip]
+        if !m.cfg.cancel_hotkey.is_empty() && m.snippet_tab != 3u64 {
+            let cs = match m.snippet_tab {
+                1u64 => voxblu.hotkey.hyprland_lua_action_snippet(m.cfg.cancel_hotkey, "cancel")
+                2u64 => voxblu.hotkey.sway_action_snippet(m.cfg.cancel_hotkey, "cancel")
+                _ => voxblu.hotkey.hyprland_conf_action_snippet(m.cfg.cancel_hotkey, "cancel")
+            }
+            extra_snips.push(cs)
+        } else if m.snippet_tab == 3u64 {
+            extra_snips.push("Cancel: voxblu-ctl cancel   |   Re-paste: voxblu-ctl paste-last")
+        }
+        if !m.cfg.paste_last_hotkey.is_empty() && m.snippet_tab != 3u64 {
+            let ps = match m.snippet_tab {
+                1u64 => voxblu.hotkey.hyprland_lua_action_snippet(m.cfg.paste_last_hotkey, "paste-last")
+                2u64 => voxblu.hotkey.sway_action_snippet(m.cfg.paste_last_hotkey, "paste-last")
+                _ => voxblu.hotkey.hyprland_conf_action_snippet(m.cfg.paste_last_hotkey, "paste-last")
+            }
+            extra_snips.push(ps)
+        }
+        let snippet = std.text.join(extra_snips, "\n")
         v.row("sn-row", ui.Box { w: .Fill, gap: 9.0, align: .Center }) { mut v =>
             v.col("sn-cw", ui.Box { w: .Fill }) { mut v => v.text("sn-txt", snippet, code_st) }
             vb_button(mut v, "sn-cp", "Copy", .Secondary, .Sm, pal, fonts, .CopySnippet(m.snippet_tab))
@@ -1249,14 +1694,33 @@ priv fn draw_overlay_tab(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.M
     }
 }
 
-// ---- 6. DICTIONARY ----
+// ---- 6. DICTIONARY & TEXT FORMATTING ----
 
 priv fn draw_dict(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, pal: voxblu.ui.Palette) {
     let fonts = m.fonts
     let cst = card_style(mut v, pal, 18.0)
     let h_st = v.style(ui.Style { font: ui.Font.aligned(14.0, fonts.ui_semi, .Left), color: .Some(pal.text) })
-    let m_st = v.style(ui.Style { font: ui.Font.aligned(11.8, fonts.ui_reg, .Left), color: .Some(pal.muted) })
+    let row_h = v.style(ui.Style { font: ui.Font.aligned(12.6, fonts.ui_semi, .Left), color: .Some(pal.text) })
+    let m_st = v.style(ui.Style { font: ui.Font.aligned(11.6, fonts.ui_reg, .Left), color: .Some(pal.muted) })
 
+    v.col("dc-fmt", ui.Box { w: .Fill, gap: 12.0, style: cst }) { mut v =>
+        v.text("df-h", "Text formatting (instant, local)", h_st)
+        v.row("df-r1", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+            v.col("df-t1", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                v.text("df-h1", "Auto-capitalize first letter", row_h)
+                v.text("df-s1", "Capitalize the start of each dictated snippet automatically", m_st)
+            }
+            vb_switch(mut v, "df-cap", "", m.cfg.auto_capitalize, pal, fonts, .ToggleAutoCapitalize)
+        }
+        divider(mut v, "df-d1", pal)
+        v.row("df-r2", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+            v.col("df-t2", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                v.text("df-h2", "Remove filler words", row_h)
+                v.text("df-s2", "Strips standalone um, uh, erm, er, ah, and hmm without any LLM", m_st)
+            }
+            vb_switch(mut v, "df-fil", "", m.cfg.strip_fillers, pal, fonts, .ToggleStripFillers)
+        }
+    }
     v.col("dc-terms", ui.Box { w: .Fill, gap: 9.0, style: cst }) { mut v =>
         v.text("dt-h", "Boosted words", h_st)
         v.text("dt-s", "Comma-separated names, brands, or jargon biased during TinyASR decoding", m_st)
@@ -1507,6 +1971,25 @@ priv fn draw_settings(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>
             vb_switch(mut v, "sa-bg", "", m.cfg.close_to_background, pal, fonts, .ToggleCloseToBg)
         }
         divider(mut v, "sa-d2", pal)
+        v.row("sa-r3a", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+            v.col("sa-t3a", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                v.text("sa-h3a", "History retention limit", row_h)
+                v.text("sa-s3a", "Automatically keeps only the newest transcripts on disk", m_st)
+            }
+            let hl_lbl = if m.cfg.history_max_items == 0u32 { "Unlimited" } else { "${m.cfg.history_max_items} items" }
+            vb_button(mut v, "sa-hl", hl_lbl, .Secondary, .Sm, pal, fonts, .CycleHistoryLimit)
+        }
+        divider(mut v, "sa-d2b", pal)
+        v.row("sa-r3b", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            v.col("sa-t3b", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                v.text("sa-h3b", "Local data folders", row_h)
+                v.text("sa-s3b", "Inspect config.toml, downloaded models, or copy diagnostics", m_st)
+            }
+            vb_button(mut v, "sa-cfgd", "Config folder", .Secondary, .Sm, pal, fonts, .OpenConfigDir)
+            vb_button(mut v, "sa-mdld", "Models folder", .Secondary, .Sm, pal, fonts, .OpenModelsDir)
+            vb_button(mut v, "sa-diag", "Copy diagnostics", .Ghost, .Sm, pal, fonts, .CopyDiagnostics)
+        }
+        divider(mut v, "sa-d3", pal)
         v.row("sa-r3", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
             v.col("sa-t3", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
                 v.text("sa-h3", "Reset configuration", row_h)

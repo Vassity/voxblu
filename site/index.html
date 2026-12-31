@@ -20,6 +20,7 @@
     </a>
     <nav class="links" aria-label="Primary">
       <a href="#features">Features</a>
+      <a href="#config">Customize</a>
       <a href="#models">Models</a>
       <a href="#install">Install</a>
       <a href="https://github.com/Vassity/voxblu" target="_blank" rel="noopener">GitHub</a>
@@ -92,33 +93,69 @@
     <section id="features" class="section">
       <div class="section-head">
         <h2>Everything you expect from a complete dictation tool</h2>
-        <p class="sub">Full Handy-class workflow in a fast native Blood binary — smart pasting, installable engines, clear speed &amp; accuracy meters, gentle audio cues, and opt-in updates.</p>
+        <p class="sub">Pick your mic, speaker, custom hotkeys, model engine, text formatting, and paste behavior — all inside a fast native Blood binary.</p>
       </div>
       <div class="grid">
         <article class="card">
-          <h3>Smart Paste Into Any Window</h3>
-          <p>Auto-switches between <code>Ctrl+V</code> in chats and <code>Ctrl+Shift+V</code> in terminals on Hyprland. Releases held modifiers before pasting and waits <code>850 ms</code> before restoring your clipboard.</p>
+          <h3>Mic &amp; Speaker Selection</h3>
+          <p>Choose exact input and output devices by friendly name across PipeWire/Pulse, CoreAudio, and Windows — including USB mics, Bluetooth headsets, and Easy Effects. Tune <strong>mic gain</strong>, <strong>silence auto-stop</strong>, and test either device live.</p>
         </article>
         <article class="card">
-          <h3>1-Click Heavy Engines</h3>
-          <p>Start lightweight on TinyASR (~32 MB CPU) or install Parakeet v3, Whisper Large v3 Turbo, Qwen3-ASR 0.6B, SenseVoice, and Moonshine via <code>sherpa-onnx v2.0.4</code> with a CPU / CUDA toggle.</p>
+          <h3>Personalized Hotkey Builder</h3>
+          <p>Record live <em>or</em> type any custom shortcut with clickable modifier chips — supports <code>F1–F24</code>, punctuation, <code>CapsLock</code>, <code>RightAlt</code>, <code>Mouse4</code>, plus separate <strong>Toggle</strong>, <strong>PTT</strong>, <strong>Cancel</strong>, and <strong>Paste Last</strong> slots.</p>
         </article>
         <article class="card">
-          <h3>Speed &amp; Quality Meters</h3>
-          <p>Every model card displays 5-pip Speed (<code>× RT</code>), Quality (published WER/CER), and RAM usage — plus live per-dictation latency measured right on your machine.</p>
+          <h3>Clean Model Browser</h3>
+          <p>Filter (<code>All</code>, <code>Installed</code>, <code>Pro</code>, <code>TinyASR</code>), search by language, toggle detailed specs on demand, set CPU threads, and compare 5-pip <strong>Speed (× RT)</strong> &amp; <strong>Quality (WER)</strong> across 18 built-in and 1-click <code>sherpa-onnx</code> models.</p>
         </article>
         <article class="card">
-          <h3>Audio Cues &amp; Quiet Focus</h3>
-          <p>Soft synthesized start/stop/pasted/error chimes with adjustable volume, optional mute-system-audio while recording, Silero VAD, and a <code>Hidden</code> overlay mode when you want zero pop-ups.</p>
+          <h3>Smart Paste &amp; Formatting</h3>
+          <p>Auto-switches <code>Ctrl+V</code> vs. <code>Ctrl+Shift+V</code> in terminals, optional <strong>Auto-Enter</strong>, configurable clipboard restore delay (<code>300–2500 ms</code>), auto-capitalize, and instant local filler-word removal (<code>um</code>, <code>uh</code>, <code>erm</code>, <code>hmm</code>).</p>
         </article>
         <article class="card">
-          <h3>Optional Post-Processing</h3>
-          <p>Off by default. Clean filler words or tweak formatting using local Ollama (<code>127.0.0.1</code>) or any HTTPS OpenAI-compatible API with safe fallback to your raw transcript on error.</p>
+          <h3>Chimes, Focus &amp; Post-Process</h3>
+          <p>Four synthesized chime styles (<code>Marimba</code>, <code>Soft Pop</code>, <code>Bell</code>, <code>Click</code>), targeted output mute while recording, <code>Hidden</code> overlay mode, and optional off-by-default Ollama / HTTPS LLM post-processing.</p>
         </article>
         <article class="card">
-          <h3>Release Notifier &amp; Themes</h3>
-          <p>Optional GitHub release checker shows a quiet banner when a newer build ships (toggleable, zero telemetry). Styled in Midnight &amp; Warm Paper with Blu by your side.</p>
+          <h3>Local Privacy &amp; Control</h3>
+          <p>History retention limits, one-click Config &amp; Models folder buttons, zero-PII diagnostics copy, Midnight &amp; Warm Paper themes, and an opt-in GitHub release checker with zero telemetry.</p>
         </article>
+      </div>
+    </section>
+
+    <section id="config" class="section">
+      <div class="section-head">
+        <h2>Total configuration, zero bloat</h2>
+        <p class="sub">Every switch is stored cleanly in <code>config.toml</code> (mode <code>0600</code>) and wired directly into the native audio, hotkey, and text-injection pipeline.</p>
+      </div>
+      <div class="config-grid">
+        <div class="cfg-col">
+          <h4>Audio &amp; Devices</h4>
+          <ul>
+            <li>Friendly microphone &amp; speaker/headphone pickers</li>
+            <li>Mic input gain (<code>75% – 250%</code>) &amp; live 24-bar dBFS meter</li>
+            <li>Auto-stop on silence (<code>Off</code>, <code>2s</code>, <code>3s</code>, <code>5s</code>, <code>8s</code>)</li>
+            <li>Chime style, volume, test sound &amp; targeted mute</li>
+          </ul>
+        </div>
+        <div class="cfg-col">
+          <h4>Hotkeys &amp; Output</h4>
+          <ul>
+            <li>Live recorder + manual custom chord editor + mod chips</li>
+            <li>4 independent slots: Toggle, PTT, Cancel, Paste Last</li>
+            <li><code>Smart</code>, <code>Ctrl+Sh+V</code>, <code>Shift+Ins</code>, <code>Type</code>, or <code>Copy</code></li>
+            <li>Auto-Enter, paste delay &amp; clipboard restore timing</li>
+          </ul>
+        </div>
+        <div class="cfg-col">
+          <h4>Models, Text &amp; Data</h4>
+          <ul>
+            <li>Language selector for both TinyASR &amp; Pro ONNX engines</li>
+            <li>Model filters, search, specs toggle &amp; CPU threads</li>
+            <li>Auto-capitalize, filler removal, boost &amp; replace rules</li>
+            <li>History retention limit, folder shortcuts &amp; diagnostics</li>
+          </ul>
+        </div>
       </div>
     </section>
 
