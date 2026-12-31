@@ -19,7 +19,8 @@ Package {
                 "native/voxblu_inject.c",
                 "native/voxblu_ipc.c",
                 "native/voxblu_dl.c",
-                "native/voxblu_asr.c"
+                "native/voxblu_asr.c",
+                "native/voxblu_extras.c"
             ]
             include_dirs: [
                 "native",
@@ -35,7 +36,8 @@ Package {
                 "native/voxblu_inject_mac.c",
                 "native/voxblu_ipc.c",
                 "native/voxblu_dl.c",
-                "native/voxblu_asr.c"
+                "native/voxblu_asr.c",
+                "native/voxblu_extras.c"
             ]
             include_dirs: [
                 "native",
@@ -52,14 +54,15 @@ Package {
                 "native/voxblu_inject_win.c",
                 "native/voxblu_ipc_win.c",
                 "native/voxblu_dl_win.c",
-                "native/voxblu_asr.c"
+                "native/voxblu_asr.c",
+                "native/voxblu_extras_win.c"
             ]
             include_dirs: [
                 "native",
                 "build/tinyasr/include"
             ]
             c_flags: ["-std=c23", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-O2"]
-            libs: ["winmm", "winhttp", "user32", "advapi32", "ws2_32", "userenv", "ntdll", "bcrypt", "tinyasr"]
+            libs: ["winmm", "winhttp", "user32", "advapi32", "shell32", "ws2_32", "userenv", "ntdll", "bcrypt", "tinyasr"]
             lib_dirs: ["build/tinyasr"]
         }
     }

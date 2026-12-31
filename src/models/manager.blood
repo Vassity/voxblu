@@ -36,6 +36,38 @@ pub fn begin_download_file(url: str, local_filename: str) -> i32 needs { voxblu.
     voxblu.host.start_download(url, model_file_path(local_filename))
 }
 
+pub fn ext_runtime_dir() -> str needs { voxblu.host.Host } {
+    "${voxblu.host.data_dir()}/engines/sherpa-onnx"
+}
+
+pub fn ext_model_dir(engine_id: str) -> str needs { voxblu.host.Host } {
+    "${voxblu.host.models_dir()}/ext/${engine_id}"
+}
+
+pub fn is_ext_runtime_installed() -> bool needs { voxblu.host.Host } {
+    voxblu.host.is_ext_runtime_ready(ext_runtime_dir())
+}
+
+pub fn is_ext_installed(engine_id: str) -> bool needs { voxblu.host.Host } {
+    voxblu.host.is_ext_model_ready(engine_id, ext_model_dir(engine_id))
+}
+
+pub fn ext_runtime_url(is_mac: bool) -> str {
+    if is_mac { SHERPA_RUNTIME_MAC_URL } else { SHERPA_RUNTIME_LINUX_URL }
+}
+
+pub fn begin_download_ext_runtime(is_mac: bool) -> i32 needs { voxblu.host.Host } {
+    voxblu.host.start_download(ext_runtime_url(is_mac), ext_runtime_dir())
+}
+
+pub fn begin_download_ext_model(e: voxblu.models.ExtEngine) -> i32 needs { voxblu.host.Host } {
+    voxblu.host.start_download(ext_model_url(e), ext_model_dir(e.id))
+}
+
+pub fn delete_ext_model(engine_id: str) -> bool needs { voxblu.host.Host } {
+    voxblu.host.remove_dir_r(ext_model_dir(engine_id))
+}
+
 pub struct DlSnapshot {
     pub state: i32
     pub bytes_done: u64

@@ -5,6 +5,7 @@ pub struct Entry {
     pub id: u64
     pub timestamp_ms: i64
     pub duration_ms: i64
+    pub transcribe_ms: i64 = 0i64
     pub language: str
     pub model_id: str
     pub output_mode: str
@@ -19,7 +20,7 @@ priv fn json_esc(s: str) -> str {
 }
 
 pub fn Entry.to_json_line(e: voxblu.history.Entry) -> str {
-    "{\"id\":${e.id},\"ts\":${e.timestamp_ms},\"dur\":${e.duration_ms},\"lang\":\"${json_esc(e.language)}\",\"model\":\"${json_esc(e.model_id)}\",\"mode\":\"${json_esc(e.output_mode)}\",\"text\":\"${json_esc(e.text)}\"}"
+    "{\"id\":${e.id},\"ts\":${e.timestamp_ms},\"dur\":${e.duration_ms},\"lat\":${e.transcribe_ms},\"lang\":\"${json_esc(e.language)}\",\"model\":\"${json_esc(e.model_id)}\",\"mode\":\"${json_esc(e.output_mode)}\",\"text\":\"${json_esc(e.text)}\"}"
 }
 
 priv fn read_json_str(line: str, key: str) -> str {
@@ -70,6 +71,7 @@ pub fn Entry.from_json_line(line: str) -> Option<voxblu.history.Entry> {
         id: read_json_i64(t, "id").to_u64()
         timestamp_ms: read_json_i64(t, "ts")
         duration_ms: read_json_i64(t, "dur")
+        transcribe_ms: read_json_i64(t, "lat")
         language: read_json_str(t, "lang")
         model_id: read_json_str(t, "model")
         output_mode: read_json_str(t, "mode")

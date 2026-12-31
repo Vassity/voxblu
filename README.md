@@ -22,12 +22,17 @@
 
 ## Why VoxBlu?
 
-Instead of typing into a chat box, editor, or terminal, tap a hotkey, speak naturally, and let VoxBlu paste clean, punctuated text right where your cursor is — **100% locally**, with **zero cloud APIs**, **zero telemetry**, and **no GPU required**.
+Instead of typing into a chat box, editor, or terminal, press a hotkey, speak naturally, and let VoxBlu paste clean, punctuated text right where your cursor is — **100% locally**, with **zero cloud accounts**, **zero telemetry**, and **no GPU required**.
 
-- **Tiny binary & tiny models:** Compiles to a **~5 MB native executable** linked against [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr) (Apache 2.0). Language packs are just **~30–38 MB** compressed and run pure-CPU across **75 languages & scripts**.
-- **Live streaming + full-context second pass:** Shows live words in the floating overlay as you speak, then runs TinyASR's higher-accuracy `beam=4` pass (plus optional `tinypar` paragraph formatting) before pasting.
-- **Auto language detection (`tinylid`):** Buffers the opening speech, detects the language from your installed packs (78 languages, ~4 MB), and replays the buffer so opening words are never dropped.
-- **Never steals focus or ruins your clipboard:** Uses Wayland `zwlr_layer_shell_v1` `OverlayHud` (`keyboard: None`, click-through), saves your previous clipboard, pastes via `Ctrl+V` / `Shift+Insert`, and restores your clipboard cleanly.
+- **Tiny binary + optional heavy engines:** Compiles to a **~5 MB native executable** linked against [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr) (~31–39 MB CPU packs across 75 languages) — **plus 1-click installable `sherpa-onnx v2.0.4` engines** (**Parakeet TDT 0.6B v3**, **Whisper Large v3 Turbo**, **Qwen3-ASR 0.6B**, **SenseVoice Small**, and **Moonshine Tiny EN**) with a CPU / CUDA provider toggle.
+- **Speed & Quality meters on every model:** Every pack and engine displays **5-pip Speed (`× RT`)**, **Quality (published WER/CER)**, and **RAM hints** — plus live measured latency (`ms · × RT`) on your own hardware in the Dashboard and History.
+- **Complete Handy-class speech-to-text workflow:**
+  - **5 paste methods:** `Smart Paste` (auto-switches `Ctrl+V` in chats/editors vs. `Ctrl+Shift+V` in terminals on Hyprland), `Ctrl+Shift+V`, `Shift+Insert`, `Direct Type`, and `Copy Only`.
+  - **Reliable modifier-chord PTT pasting:** Explicitly releases held modifiers (`Alt`/`Super`/`Shift`/`Ctrl`) before sending chords, adds a `220 ms+` settle delay for modifier Push-to-Talk hotkeys (like `Ctrl+Alt+Space`), and waits `850 ms` before restoring your previous clipboard so Electron/Chromium chats never drop the paste.
+  - **Audio cues & focus:** Soft synthesized start/stop/pasted/error chimes with adjustable volume, mute-system-audio-while-recording, Silero VAD, and a `Hidden` overlay option.
+  - **Optional LLM post-processing (OFF by default):** Clean filler words or adjust punctuation using local Ollama (`127.0.0.1`) or any HTTPS OpenAI-compatible endpoint (`${output}` template), falling back cleanly to the raw transcript on error.
+  - **Startup & lifecycle:** Launch on login (XDG autostart `--hidden`), start hidden, close to background, and custom dictionary/replacements.
+- **Privacy-safe update notifier:** Optionally checks public GitHub Releases (`api.github.com/repos/Vassity/voxblu/releases/latest`) with a generic `VoxBlu/<version>` User-Agent — **no telemetry, no machine IDs, no personal data**. Toggleable (`check_updates`) with a quiet dismissible banner and manual Check now button.
 - **Speech-to-text only:** No voice cloning, no TTS, no accounts.
 
 ---
@@ -42,14 +47,15 @@ Every preset uses a perceptual decibel scale (`-52 dBFS` → `-6 dBFS`), peak-at
 
 ## Dashboard Preview
 
-<img src="docs/assets/dashboard-preview.svg" alt="VoxBlu v2.5 Dashboard Layout Preview" width="100%">
+<img src="docs/assets/dashboard-preview.svg" alt="VoxBlu v2.6 Dashboard Layout Preview" width="100%">
 
 Calm, customer-ready studio UI inspired by [Handy](https://github.com/cjpais/Handy), Linear, Raycast, Wispr Flow, and Craft — with **Midnight** (warm velvet slate) & **Warm Paper** (cream linen) themes, 5 WCAG-tuned accents (**Sky Blu**, **Seafoam**, **Coral**, **Matcha**, **Ink**), Apple-style squircle surfaces, crisp vector icons, bespoke themed controls, and **Blu** — VoxBlu's tiny state-aware companion:
-1. **Start** — Live Blu + waveform hero, `X of 4 ready` setup checklist (`Model` → `Mic` → `Hotkey` → `Overlay`), and recent transcripts.
-2. **Models** — **Best All-Around** hero card with **1-click install** (auto-bundles Silero VAD), compact language packs, companion modules, and v1.1 GPU roadmap.
-3. **Audio** — **24-bar segmented VU meter** with live 3-second dBFS test, device picker, and `Fast` / `Accurate` decoding toggle.
-4. **Hotkey** — **Click-to-record shortcut picker** with tactile keycaps, quick presets, **live interactive Test Area**, and auto-generated compositor snippets (`Hyprland`, `Hyprland Lua`, `Sway`, `Command`).
-5. **Overlay** · **Dictionary** · **History** · **Settings** (visual **Midnight / Warm Paper** theme studio cards, circular color swatch picker, background mode, and About/privacy).
+1. **Start** — Live Blu + waveform hero, **last paste status & live speed (`ms · × RT`)**, `X of 4 ready` setup checklist, and recent transcripts.
+2. **Models** — **Best Default** TinyASR hero card, **1-click installable Pro & Heavy Engines** (`sherpa-onnx v2.0.4` runtime + CPU/CUDA toggle + 5 engines), compact language packs, **5-pip Speed & Quality meters**, and companion modules (`Silero VAD`, `TinyLID`, `TinyPar`).
+3. **Audio** — **24-bar segmented VU meter** with live 3-second dBFS test, **chimes + volume**, **mute while recording**, device picker, and `Fast` / `Accurate` decoding toggle.
+4. **Hotkey** — **Paste method & clipboard handling front-and-center** (`Smart`, `Ctrl+Sh+V`, `Shift+Ins`, `Type`, `Copy`, restore clipboard, trailing space, delay cycle, PTT modifier-chord tip), click-to-record shortcut picker, live **Test Area**, and auto-generated `voxblu-ctl` snippets.
+5. **Overlay** — 5 presets + `Hidden (None)` option, positions, sizes, opacity, live captions, and accent palette.
+6. **Dictionary** · **Post-Process** (Ollama / OpenAI / Groq presets, `${output}` prompt, off by default) · **History** (with measured latency) · **Settings** (**Updates** toggle + Check now + Download banner, Launch on login, Start hidden, theme studio, zero-PII Diagnostics, About).
 
 ---
 
@@ -65,28 +71,40 @@ Calm, customer-ready studio UI inspired by [Handy](https://github.com/cjpais/Han
 
 ## Models
 
-Models are downloaded on demand from [`TelegramMessenger/TinyASR`](https://huggingface.co/TelegramMessenger/TinyASR) directly into `$XDG_DATA_HOME/voxblu/models/` (never bundled inside the repo or release tarball).
+All models are downloaded on demand into `$XDG_DATA_HOME/voxblu/models/` (never bundled inside the repo or release tarball). Estimates below match the **Speed** & **Quality** meters inside VoxBlu (typical laptop CPU, 3-second clip).
 
-| Pack | Languages | Download Size | Notes |
-| --- | --- | ---: | --- |
-| `en-es-it-pt` | English, Spanish, Italian, Portuguese | 32.2 MB | Recommended default |
-| `en-ru-uk` | English, Russian, Ukrainian | 33.4 MB | Strong Slavic + English accuracy |
-| `fr-de` | French, German | 32.3 MB | Western European bilingual |
-| `nl-sv-no-da-is-af` | Dutch, Swedish, Norwegian, Danish, Icelandic, Afrikaans | 38.3 MB | Nordic & Dutch |
-| `pl-cs-sk` | Polish, Czech, Slovak | 31.8 MB | Central European |
-| `ja` | Japanese | 38.8 MB | Kanji + Kana |
-| `ko` | Korean | 37.8 MB | Dedicated INT4 |
-| `zh` | Chinese (Mandarin) | 37.2 MB | CJK punctuation |
-| `ar` | Arabic | 31.3 MB | Dedicated INT4 |
-| `hi-mr-ur` | Hindi, Marathi, Urdu | 31.8 MB | South Asian trio |
-| `tr-az` | Turkish, Azerbaijani | 31.3 MB | Turkic bilingual |
-| `id-ms` | Indonesian, Malay | 31.3 MB | Southeast Asian bilingual |
-| `vi` | Vietnamese | 36.8 MB | Dedicated INT4 |
+### Built-In TinyASR Packs (`TelegramMessenger/TinyASR`, CPU INT4, live streaming)
+
+| Pack | Languages | Download | RAM | Speed (est.) | Quality (est.) |
+| --- | --- | ---: | ---: | --- | --- |
+| `en-es-it-pt` *(Default)* | English, Spanish, Italian, Portuguese | 32.2 MB | ~120 MB | `~18× RT` (~0.17s) | `~7.8% EN WER` |
+| `en-ru-uk` | English, Russian, Ukrainian | 33.4 MB | ~125 MB | `~18× RT` (~0.17s) | `~5.1% RU · 6.5% UK` |
+| `fr-de` | French, German | 32.3 MB | ~120 MB | `~18× RT` (~0.17s) | `~8.0% est. WER` |
+| `nl-sv-no-da-is-af` | Dutch, Swedish, Norwegian, Danish, Icelandic, Afrikaans | 38.3 MB | ~140 MB | `~15× RT` (~0.20s) | `~8.5% est. WER` |
+| `pl-cs-sk` | Polish, Czech, Slovak | 31.8 MB | ~120 MB | `~18× RT` (~0.17s) | `~8.2% est. WER` |
+| `ja` | Japanese | 38.8 MB | ~140 MB | `~15× RT` (~0.20s) | `~7.9% est. CER` |
+| `ko` | Korean | 37.8 MB | ~135 MB | `~15× RT` (~0.20s) | `~8.0% est. CER` |
+| `zh` | Chinese (Mandarin) | 37.2 MB | ~135 MB | `~15× RT` (~0.20s) | `~7.5% est. CER` |
+| `ar` | Arabic | 31.3 MB | ~120 MB | `~18× RT` (~0.17s) | `~8.8% est. WER` |
+| `hi-mr-ur` | Hindi, Marathi, Urdu | 31.8 MB | ~120 MB | `~18× RT` (~0.17s) | `~8.6% est. WER` |
+| `tr-az` | Turkish, Azerbaijani | 31.3 MB | ~120 MB | `~18× RT` (~0.17s) | `~8.1% est. WER` |
+| `id-ms` | Indonesian, Malay | 31.3 MB | ~120 MB | `~18× RT` (~0.17s) | `~5.9% ID WER` |
+| `vi` | Vietnamese | 36.8 MB | ~135 MB | `~15× RT` (~0.20s) | `~8.3% est. WER` |
 
 Companion files:
-- `silero_vad.onnx` (**1.9 MB**, required) — Voice activity detection
+- `silero_vad.onnx` (**1.9 MB**, required for TinyASR) — Voice activity detection
 - `tinylid.bin` (**3.9 MB**, optional) — 78-language spoken language identification
 - `tinypar.tpar` (**0.7 MB**, optional) — Automatic paragraph formatting on stop
+
+### Installable Pro & Heavy Engines (`sherpa-onnx v2.0.4`, 1-click install, optional `43 MB` runtime)
+
+| Engine | Languages | Download | RAM | Speed (est.) | Quality (est.) | License |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| **Parakeet TDT 0.6B v3** (INT8) | 25 European langs · auto-detect | 465 MB | ~900 MB | `~12× RT` (~0.25s) | `~6.3% EN WER` | CC-BY 4.0 |
+| **Whisper Large v3 Turbo** (INT8) | 99 languages · digits | 537 MB | ~1.1 GB | `~5× RT` (~0.60s) | `~5.8% EN WER` | MIT |
+| **Qwen3-ASR 0.6B** (INT8) | Multilingual & accents | 837 MB | ~1.6 GB | `~3× RT` (~1.0s) | `~5.5% est. WER` | Apache 2.0 |
+| **SenseVoice Small** (INT8) | EN, ZH, JA, KO, YUE · ITN | 158 MB | ~400 MB | `~24× RT` (~0.12s) | `~7.2% est. WER` | MIT / Apache 2.0 |
+| **Moonshine Tiny EN** (Quantized) | English only | 28 MB | ~180 MB | `~28× RT` (~0.11s) | `~9.1% EN WER` | MIT |
 
 Published TinyASR English FLEURS WER is **~7.8%** (Russian **5.1%**, Ukrainian **6.5%**, Indonesian **5.9%** — see [full TinyASR benchmarks](https://dkaraush.github.io/tinyasr/benchmark.html)).
 
@@ -179,10 +197,19 @@ bindsym $mod+h exec voxblu-ctl toggle --launch
 
 ---
 
+## Privacy & Update Checker
+
+- Config files (including any optional post-processing API key) are written atomically with mode **`0600`**.
+- Post-processing is **OFF by default**, restricts plain `http://` strictly to `127.0.0.1` / `localhost` (e.g. Ollama), requires `https://` elsewhere, and falls back to your raw transcript on any error.
+- The update notifier only hits `https://api.github.com/repos/Vassity/voxblu/releases/latest` with a generic `VoxBlu/<version>` User-Agent — no telemetry, no IP tracking beyond standard HTTPS, no machine IDs. Disable anytime in **Settings → Updates** (`check_updates = false`).
+- Active window class checks for terminal-aware `Ctrl+Shift+V` happen transiently in memory and are never logged or persisted.
+
+---
+
 ## Roadmap
 
-- **v1.0 (Current):** Native Blood dashboard, 5 GPU overlay presets, TinyASR streaming + `beam=4` second pass, TinyLID auto-detect, TinyPar paragraphs, custom dictionary context biasing, clipboard-preserving paste, CLI/IPC, static website.
-- **v1.1 (Planned):** Optional downloadable heavy GPU engine sidecars — **Qwen3-ASR 1.7B** (Apache 2.0), **Whisper Large v3 Turbo** (MIT), and **Parakeet TDT 0.6B v3** (CC-BY 4.0) — plugged cleanly into `src/engine/mod.blood`.
+- **v1.0 (Current):** Native Blood dashboard (9 tabs), 5 GPU overlay presets + `Hidden` mode, TinyASR streaming + `beam=4`, **5 installable `sherpa-onnx v2.0.4` engines** (Parakeet v3, Whisper Turbo, Qwen3-ASR 0.6B, SenseVoice, Moonshine), **Speed & Quality meters**, full **Handy parity** (smart paste, modifier release, `850 ms` clipboard restore, chimes, auto-mute, post-processing, autostart), **opt-in GitHub release update notifier**, static website.
+- **v1.1 (Planned):** Automated CUDA runtime downloader option & in-app one-click model benchmark runner.
 - **v1.2 (Planned):** Signed macOS (Metal) & Windows (D3D12) releases, plus in-browser TinyASR WebAssembly demo on the website.
 
 ---

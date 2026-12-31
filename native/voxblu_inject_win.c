@@ -116,12 +116,30 @@ int voxblu_output_text(const char *text,
         return 0;
     }
     Sleep((DWORD)(paste_delay_ms < 0 ? 0 : (paste_delay_ms > 1000 ? 1000 : paste_delay_ms)));
-    int rc = (mode == 1) ? send_chord(VK_SHIFT, VK_INSERT) : send_chord(VK_CONTROL, 'V');
+    int rc = 0;
+    if (mode == 1) {
+        rc = send_chord(VK_SHIFT, VK_INSERT);
+    } else if (mode == 4) {
+        INPUT in[6];
+        memset(in, 0, sizeof(in));
+        in[0].type = INPUT_KEYBOARD; in[0].ki.wVk = VK_CONTROL;
+        in[1].type = INPUT_KEYBOARD; in[1].ki.wVk = VK_SHIFT;
+        in[2].type = INPUT_KEYBOARD; in[2].ki.wVk = 'V';
+        in[3].type = INPUT_KEYBOARD; in[3].ki.wVk = 'V'; in[3].ki.dwFlags = KEYEVENTF_KEYUP;
+        in[4].type = INPUT_KEYBOARD; in[4].ki.wVk = VK_SHIFT; in[4].ki.dwFlags = KEYEVENTF_KEYUP;
+        in[5].type = INPUT_KEYBOARD; in[5].ki.wVk = VK_CONTROL; in[5].ki.dwFlags = KEYEVENTF_KEYUP;
+        rc = SendInput(6, in, sizeof(INPUT)) == 6 ? 0 : -1;
+    } else {
+        rc = send_chord(VK_CONTROL, 'V');
+    }
     if (restore_clipboard && had_saved && saved) {
-        Sleep(180);
+        Sleep(850);
         voxblu_clipboard_set(saved);
     }
     free(saved);
-    if (status_out && status_cap) snprintf(status_out, status_cap, rc == 0 ? "Pasted" : "Copied");
+    if (status_out && status_cap) {
+        const char *lbl = (mode == 1) ? "Pasted (Shift+Ins)" : ((mode == 4) ? "Pasted (Ctrl+Shift+V)" : "Pasted (Ctrl+V)");
+        snprintf(status_out, status_cap, rc == 0 ? lbl : "Copied");
+    }
     return 0;
 }

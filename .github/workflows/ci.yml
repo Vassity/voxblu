@@ -33,7 +33,7 @@ jobs:
         run: |
           mkdir -p build
           clang -std=c23 -Wall -Wextra -Werror -O2 \
-            native/voxblu_audio.c native/voxblu_inject.c native/voxblu_ipc.c native/voxblu_dl.c native/tests_shim.c \
+            native/voxblu_audio.c native/voxblu_inject.c native/voxblu_ipc.c native/voxblu_dl.c native/voxblu_extras.c native/tests_shim.c \
             -Inative $(pkg-config --cflags --libs alsa libcurl zlib) -lpthread -lm \
             -o build/tests_shim
           clang -std=c23 -Wall -Wextra -Werror -O2 native/voxblu_ctl.c -o build/voxblu-ctl

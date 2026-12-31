@@ -44,7 +44,13 @@ int voxblu_read_wav_16k(const char *path, float **out_pcm, size_t *out_len, char
 void voxblu_free_pcm(float *pcm);
 
 /* ---- Compositor detection, clipboard & text injection ---- */
-/* Output modes: 0=smart_paste(Ctrl+V), 1=terminal_paste(Shift+Insert), 2=direct_type, 3=copy_only */
+/* Output modes:
+ * 0 = smart_paste (Ctrl+V; auto Ctrl+Shift+V on detected terminals in Hyprland)
+ * 1 = terminal_paste (Shift+Insert)
+ * 2 = direct_type (keystrokes, no clipboard)
+ * 3 = copy_only (clipboard only)
+ * 4 = ctrl_shift_v (Ctrl+Shift+V)
+ */
 int voxblu_env_session_kind(char *out, size_t cap);
 int voxblu_env_has_tool(const char *name);
 int voxblu_clipboard_set(const char *text);
@@ -65,9 +71,9 @@ int voxblu_ipc_send_cmd(const char *cmd, char *reply_out, size_t cap, int32_t ti
 void voxblu_ipc_cleanup(int server_fd);
 int voxblu_state_write(const char *state);
 
-/* ---- HTTPS model download (system libcurl) & atomic gunzip ---- */
+/* ---- HTTPS model/engine download (system libcurl) & atomic extraction ---- */
 typedef struct VoxbluDlStatus {
-    int32_t state; /* 0=idle, 1=downloading, 2=decompressing, 3=done, 4=error */
+    int32_t state; /* 0=idle, 1=downloading, 2=decompressing, 3=done, 4=error, 5=win_gz_pending */
     uint64_t bytes_done;
     uint64_t bytes_total;
     char error[256];
@@ -125,6 +131,55 @@ int voxblu_asr_transcribe_wav(VoxbluAsr *a,
                               size_t text_cap,
                               char *err,
                               size_t err_cap);
+
+/* ---- Handy-parity extras: WAV write, external sherpa-onnx runner, chimes, mute, autostart, URL, updater, post-process ---- */
+int voxblu_write_wav_16k(const char *path, const float *pcm, size_t n);
+int voxblu_remove_dir_r(const char *path);
+int voxblu_play_chime(int32_t kind, int32_t volume_pct);
+int voxblu_set_system_mute(int32_t mute);
+int voxblu_autostart_get(void);
+int voxblu_autostart_set(int32_t enable);
+int voxblu_open_url(const char *url);
+int voxblu_ext_engine_ready(const char *runtime_dir);
+int voxblu_ext_model_ready(const char *engine_id, const char *model_dir);
+int voxblu_ext_transcribe(const char *runtime_dir,
+                          const char *engine_id,
+                          const char *model_dir,
+                          const float *pcm,
+                          size_t n,
+                          const char *lang,
+                          int32_t use_gpu,
+                          char *text_out,
+                          size_t text_cap,
+                          int64_t *elapsed_ms_out,
+                          char *err,
+                          size_t err_cap);
+int voxblu_extract_tar_bz2(const char *archive_path, const char *dest_dir, char *err, size_t err_cap);
+
+/* Async GitHub release update checker (zero telemetry, unauthenticated HTTPS GET) */
+typedef struct VoxbluUpdateStatus {
+    int32_t state;      /* 0=idle, 1=checking, 2=up_to_date, 3=update_available, 4=error */
+    char tag[64];
+    char url[256];
+    char notes[256];
+    char error[256];
+} VoxbluUpdateStatus;
+
+int voxblu_update_check_start(const char *repo, const char *current_version);
+void voxblu_update_poll(VoxbluUpdateStatus *out);
+
+/* Optional post-processing (OpenAI-compatible / local Ollama endpoint) */
+typedef struct VoxbluPostStatus {
+    int32_t state;      /* 0=idle, 1=running, 2=done, 3=error */
+    char error[256];
+} VoxbluPostStatus;
+
+int voxblu_post_process_start(const char *endpoint,
+                              const char *api_key,
+                              const char *model,
+                              const char *prompt_template,
+                              const char *raw_text);
+int voxblu_post_process_poll(VoxbluPostStatus *out, char *text_out, size_t text_cap);
 
 #ifdef __cplusplus
 }

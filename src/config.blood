@@ -1,5 +1,8 @@
-/// User configuration for VoxBlu, serialized cleanly as TOML.
+/// User configuration for VoxBlu, serialized cleanly as TOML (mode 0600).
 namespace voxblu.config
+
+pub const APP_VERSION: str = "1.0.0"
+pub const GITHUB_REPO: str = "Vassity/voxblu"
 
 @derive(Copy, Eq, Show)
 pub enum OverlayPreset {
@@ -17,6 +20,7 @@ pub enum OverlayPosition {
     BottomLeft
     BottomRight
     TopRight
+    Hidden
 }
 
 @derive(Copy, Eq, Show)
@@ -38,6 +42,7 @@ pub enum AccentTheme {
 @derive(Copy, Eq, Show)
 pub enum OutputMode {
     SmartPaste
+    CtrlShiftV
     TerminalPaste
     DirectType
     CopyOnly
@@ -56,10 +61,12 @@ pub enum AppTheme {
 }
 
 pub struct Config {
+    pub active_engine: str = "tinyasr"
     pub active_pack: str = "en-es-it-pt"
     pub language: str = "en"
     pub auto_paragraphs: bool = true
     pub auto_detect_lang: bool = false
+    pub ext_gpu_provider: bool = false
     pub mic_device: str = "default"
     pub beam_width: u32 = 4u32
     pub low_cpu: bool = false
@@ -69,11 +76,18 @@ pub struct Config {
     pub ptt_hotkey: str = "F9"
     pub hotkey_tested: bool = false
     pub output_mode: voxblu.config.OutputMode = .SmartPaste
-    pub paste_delay_ms: i32 = 15
+    pub paste_delay_ms: i32 = 80
     pub restore_clipboard: bool = true
     pub trailing_space: bool = true
+    pub sound_feedback: bool = true
+    pub sound_volume_pct: i32 = 55
+    pub mute_while_recording: bool = false
     pub save_history: bool = true
     pub close_to_background: bool = true
+    pub launch_on_login: bool = false
+    pub start_hidden: bool = false
+    pub check_updates: bool = true
+    pub dismissed_update_tag: str = ""
     pub app_theme: voxblu.config.AppTheme = .Dark
     pub overlay_preset: voxblu.config.OverlayPreset = .FlowingStrands
     pub overlay_position: voxblu.config.OverlayPosition = .BottomCenter
@@ -83,6 +97,11 @@ pub struct Config {
     pub overlay_opacity: f32 = 0.94
     pub custom_terms: str = ""
     pub replacements: str = ""
+    pub post_process_enabled: bool = false
+    pub post_process_url: str = "http://127.0.0.1:11434/v1/chat/completions"
+    pub post_process_model: str = "llama3.2:3b"
+    pub post_process_prompt: str = "Clean up filler words and fix punctuation only. Return only the cleaned text:\n\n$${output}"
+    pub post_process_key: str = ""
 }
 
 pub fn Config.default_config() -> voxblu.config.Config {
@@ -127,6 +146,7 @@ pub fn position_id(p: voxblu.config.OverlayPosition) -> str {
         .BottomLeft => "bottom-left"
         .BottomRight => "bottom-right"
         .TopRight => "top-right"
+        .Hidden => "hidden"
     }
 }
 
@@ -137,6 +157,7 @@ pub fn position_label(p: voxblu.config.OverlayPosition) -> str {
         .BottomLeft => "Bottom-left"
         .BottomRight => "Bottom-right"
         .TopRight => "Top-right"
+        .Hidden => "Hidden (None)"
     }
 }
 
@@ -146,6 +167,7 @@ pub fn parse_position(s: str) -> voxblu.config.OverlayPosition {
         "bottom-left" => .BottomLeft
         "bottom-right" => .BottomRight
         "top-right" => .TopRight
+        "hidden" | "none" => .Hidden
         _ => .BottomCenter
     }
 }
@@ -202,12 +224,14 @@ pub fn output_mode_int(m: voxblu.config.OutputMode) -> i32 {
         .TerminalPaste => 1
         .DirectType => 2
         .CopyOnly => 3
+        .CtrlShiftV => 4
     }
 }
 
 pub fn output_mode_id(m: voxblu.config.OutputMode) -> str {
     match m {
         .SmartPaste => "smart-paste"
+        .CtrlShiftV => "ctrl-shift-v"
         .TerminalPaste => "terminal-paste"
         .DirectType => "direct-type"
         .CopyOnly => "copy-only"
@@ -217,7 +241,8 @@ pub fn output_mode_id(m: voxblu.config.OutputMode) -> str {
 pub fn output_mode_label(m: voxblu.config.OutputMode) -> str {
     match m {
         .SmartPaste => "Smart Paste (Ctrl+V)"
-        .TerminalPaste => "Terminal (Shift+Insert)"
+        .CtrlShiftV => "Terminal (Ctrl+Shift+V)"
+        .TerminalPaste => "Shift+Insert"
         .DirectType => "Direct Type"
         .CopyOnly => "Clipboard Only"
     }
@@ -225,6 +250,7 @@ pub fn output_mode_label(m: voxblu.config.OutputMode) -> str {
 
 pub fn parse_output_mode(s: str) -> voxblu.config.OutputMode {
     match s.trim() {
+        "ctrl-shift-v" => .CtrlShiftV
         "terminal-paste" => .TerminalPaste
         "direct-type" => .DirectType
         "copy-only" => .CopyOnly
@@ -275,11 +301,13 @@ priv fn parse_bool(s: str, fb: bool) -> bool {
 pub fn Config.to_toml(c: voxblu.config.Config) -> str {
     let op_i = (c.overlay_opacity * 100.0).to_i64()
     let lines: Vec<str> = [
-        "# VoxBlu configuration (100% local)",
+        "# VoxBlu configuration (100% local, chmod 0600)",
+        "active_engine = \"${esc(c.active_engine)}\"",
         "active_pack = \"${esc(c.active_pack)}\"",
         "language = \"${esc(c.language)}\"",
         "auto_paragraphs = ${if c.auto_paragraphs { "true" } else { "false" }}",
         "auto_detect_lang = ${if c.auto_detect_lang { "true" } else { "false" }}",
+        "ext_gpu_provider = ${if c.ext_gpu_provider { "true" } else { "false" }}",
         "mic_device = \"${esc(c.mic_device)}\"",
         "beam_width = ${c.beam_width}",
         "low_cpu = ${if c.low_cpu { "true" } else { "false" }}",
@@ -292,8 +320,15 @@ pub fn Config.to_toml(c: voxblu.config.Config) -> str {
         "paste_delay_ms = ${c.paste_delay_ms}",
         "restore_clipboard = ${if c.restore_clipboard { "true" } else { "false" }}",
         "trailing_space = ${if c.trailing_space { "true" } else { "false" }}",
+        "sound_feedback = ${if c.sound_feedback { "true" } else { "false" }}",
+        "sound_volume_pct = ${c.sound_volume_pct}",
+        "mute_while_recording = ${if c.mute_while_recording { "true" } else { "false" }}",
         "save_history = ${if c.save_history { "true" } else { "false" }}",
         "close_to_background = ${if c.close_to_background { "true" } else { "false" }}",
+        "launch_on_login = ${if c.launch_on_login { "true" } else { "false" }}",
+        "start_hidden = ${if c.start_hidden { "true" } else { "false" }}",
+        "check_updates = ${if c.check_updates { "true" } else { "false" }}",
+        "dismissed_update_tag = \"${esc(c.dismissed_update_tag)}\"",
         "app_theme = \"${if c.app_theme is .Light { "light" } else { "dark" }}\"",
         "overlay_preset = \"${preset_id(c.overlay_preset)}\"",
         "overlay_position = \"${position_id(c.overlay_position)}\"",
@@ -303,6 +338,11 @@ pub fn Config.to_toml(c: voxblu.config.Config) -> str {
         "overlay_opacity_pct = ${op_i}",
         "custom_terms = \"${esc(c.custom_terms)}\"",
         "replacements = \"${esc(c.replacements)}\"",
+        "post_process_enabled = ${if c.post_process_enabled { "true" } else { "false" }}",
+        "post_process_url = \"${esc(c.post_process_url)}\"",
+        "post_process_model = \"${esc(c.post_process_model)}\"",
+        "post_process_prompt = \"${esc(c.post_process_prompt)}\"",
+        "post_process_key = \"${esc(c.post_process_key)}\"",
     ]
     "${std.text.join(lines, "\n")}\n"
 }
@@ -316,10 +356,15 @@ pub fn Config.from_toml(text: str) -> voxblu.config.Config {
         let key = t[0..eq].trim()
         let val = t[(eq + 1u64)..t.len()].trim()
         match key {
+            "active_engine" => {
+                let e = unesc(val).trim()
+                if !e.is_empty() { c.active_engine = e.clone() }
+            }
             "active_pack" => c.active_pack = unesc(val)
             "language" => c.language = unesc(val)
             "auto_paragraphs" => c.auto_paragraphs = parse_bool(val, c.auto_paragraphs)
             "auto_detect_lang" => c.auto_detect_lang = parse_bool(val, c.auto_detect_lang)
+            "ext_gpu_provider" => c.ext_gpu_provider = parse_bool(val, c.ext_gpu_provider)
             "mic_device" => c.mic_device = unesc(val)
             "beam_width" => {
                 let parsed_u: Option<u64> = try { std.num.parse_u64(val)? }
@@ -353,8 +398,20 @@ pub fn Config.from_toml(text: str) -> voxblu.config.Config {
             }
             "restore_clipboard" => c.restore_clipboard = parse_bool(val, c.restore_clipboard)
             "trailing_space" => c.trailing_space = parse_bool(val, c.trailing_space)
+            "sound_feedback" => c.sound_feedback = parse_bool(val, c.sound_feedback)
+            "sound_volume_pct" => {
+                let parsed_i: Option<i64> = try { std.num.parse_i64(val)? }
+                if parsed_i is .Some(n) {
+                    c.sound_volume_pct = std.num.clamp(n, 0i64, 100i64).to_i32()
+                }
+            }
+            "mute_while_recording" => c.mute_while_recording = parse_bool(val, c.mute_while_recording)
             "save_history" => c.save_history = parse_bool(val, c.save_history)
             "close_to_background" => c.close_to_background = parse_bool(val, c.close_to_background)
+            "launch_on_login" => c.launch_on_login = parse_bool(val, c.launch_on_login)
+            "start_hidden" => c.start_hidden = parse_bool(val, c.start_hidden)
+            "check_updates" => c.check_updates = parse_bool(val, c.check_updates)
+            "dismissed_update_tag" => c.dismissed_update_tag = unesc(val)
             "app_theme" => c.app_theme = if unesc(val) == "light" { .Light } else { .Dark }
             "overlay_preset" => c.overlay_preset = parse_preset(unesc(val))
             "overlay_position" => c.overlay_position = parse_position(unesc(val))
@@ -370,6 +427,11 @@ pub fn Config.from_toml(text: str) -> voxblu.config.Config {
             }
             "custom_terms" => c.custom_terms = unesc(val)
             "replacements" => c.replacements = unesc(val)
+            "post_process_enabled" => c.post_process_enabled = parse_bool(val, c.post_process_enabled)
+            "post_process_url" => c.post_process_url = unesc(val)
+            "post_process_model" => c.post_process_model = unesc(val)
+            "post_process_prompt" => c.post_process_prompt = unesc(val)
+            "post_process_key" => c.post_process_key = unesc(val)
             _ => ()
         }
     }

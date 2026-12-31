@@ -27,7 +27,7 @@ pub fn overlay_spec(cfg: voxblu.config.Config) -> voxblu.ui.OverlaySpec {
     let caption_h: f32 = if cfg.show_live_caption && !is_orb { 28.0 } else { 0.0 }
     let base_h: f32 = if is_orb { base_w + 26.0 } else { 62.0 + caption_h }
     let opts = match cfg.overlay_position {
-        .BottomCenter => ui.WaylandOptions { layer: .Some(.Overlay), bottom: .Some(28), exclusive_zone: -1, keyboard: .None }
+        .BottomCenter | .Hidden => ui.WaylandOptions { layer: .Some(.Overlay), bottom: .Some(28), exclusive_zone: -1, keyboard: .None }
         .TopCenter => ui.WaylandOptions { layer: .Some(.Overlay), top: .Some(28), exclusive_zone: -1, keyboard: .None }
         .BottomLeft => ui.WaylandOptions { layer: .Some(.Overlay), bottom: .Some(28), left: .Some(28), exclusive_zone: -1, keyboard: .None }
         .BottomRight => ui.WaylandOptions { layer: .Some(.Overlay), bottom: .Some(28), right: .Some(28), exclusive_zone: -1, keyboard: .None }

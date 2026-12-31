@@ -20,6 +20,21 @@ pub struct DlStatusRaw {
     pub dest: [u8; 512] = [0u8; 512]
 }
 
+@repr(C) @derive(Copy)
+pub struct UpdateStatusRaw {
+    pub state: i32 = 0
+    pub tag: [u8; 64] = [0u8; 64]
+    pub url: [u8; 256] = [0u8; 256]
+    pub notes: [u8; 256] = [0u8; 256]
+    pub error: [u8; 256] = [0u8; 256]
+}
+
+@repr(C) @derive(Copy)
+pub struct PostStatusRaw {
+    pub state: i32 = 0
+    pub error: [u8; 256] = [0u8; 256]
+}
+
 @repr(transparent) @derive(Copy, Eq)
 pub struct AsrPtr { priv raw: u64 }
 
@@ -128,6 +143,37 @@ pub extern service Host {
         mut text_out: [u8],
         mut err: [u8]
     ) -> i32 = "voxblu_asr_transcribe_wav"
+
+    // Handy-parity extras
+    fn remove_dir_r(path: std.ffi.CStr) -> i32 = "voxblu_remove_dir_r"
+    fn play_chime(kind: i32, volume_pct: i32) -> i32 = "voxblu_play_chime"
+    fn set_system_mute(mute: i32) -> i32 = "voxblu_set_system_mute"
+    fn autostart_get() -> i32 = "voxblu_autostart_get"
+    fn autostart_set(enable: i32) -> i32 = "voxblu_autostart_set"
+    fn open_url(url: std.ffi.CStr) -> i32 = "voxblu_open_url"
+    fn ext_engine_ready(runtime_dir: std.ffi.CStr) -> i32 = "voxblu_ext_engine_ready"
+    fn ext_model_ready(engine_id: std.ffi.CStr, model_dir: std.ffi.CStr) -> i32 = "voxblu_ext_model_ready"
+    fn ext_transcribe(
+        runtime_dir: std.ffi.CStr,
+        engine_id: std.ffi.CStr,
+        model_dir: std.ffi.CStr,
+        pcm: [f32],
+        lang: std.ffi.CStr,
+        use_gpu: i32,
+        mut text_out: [u8],
+        mut elapsed_ms_out: i64,
+        mut err: [u8]
+    ) -> i32 = "voxblu_ext_transcribe"
+    fn update_check_start(repo: std.ffi.CStr, cur_ver: std.ffi.CStr) -> i32 = "voxblu_update_check_start"
+    fn update_poll(mut out: voxblu.host.UpdateStatusRaw) = "voxblu_update_poll"
+    fn post_process_start(
+        endpoint: std.ffi.CStr,
+        api_key: std.ffi.CStr,
+        model: std.ffi.CStr,
+        prompt_tmpl: std.ffi.CStr,
+        raw_text: std.ffi.CStr
+    ) -> i32 = "voxblu_post_process_start"
+    fn post_process_poll(mut out: voxblu.host.PostStatusRaw, mut text_out: [u8]) -> i32 = "voxblu_post_process_poll"
 }
 
 /// Converts a NUL-terminated byte buffer into a UTF-8 `str`.
@@ -304,5 +350,79 @@ pub fn reply_ipc(cfd: i32, reply: str) needs { voxblu.host.Host } {
         if (try { std.ffi.CStr.from_str(reply)? }) is .Ok(cr) {
             let _ = voxblu.host.Host.ipc_reply_and_close(cfd, cr)
         }
+    }
+}
+
+pub fn remove_dir_r(path: str) -> bool needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cp) = try { std.ffi.CStr.from_str(path)? } else { return false }
+        voxblu.host.Host.remove_dir_r(cp) == 0
+    }
+}
+
+pub fn open_url(url: str) -> bool needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cu) = try { std.ffi.CStr.from_str(url)? } else { return false }
+        voxblu.host.Host.open_url(cu) == 0
+    }
+}
+
+pub fn is_ext_runtime_ready(runtime_dir: str) -> bool needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cr) = try { std.ffi.CStr.from_str(runtime_dir)? } else { return false }
+        voxblu.host.Host.ext_engine_ready(cr) != 0
+    }
+}
+
+pub fn is_ext_model_ready(engine_id: str, model_dir: str) -> bool needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(ce) = try { std.ffi.CStr.from_str(engine_id)? } else { return false }
+        let .Ok(cm) = try { std.ffi.CStr.from_str(model_dir)? } else { return false }
+        voxblu.host.Host.ext_model_ready(ce, cm) != 0
+    }
+}
+
+pub fn ext_transcribe(
+    runtime_dir: str,
+    engine_id: str,
+    model_dir: str,
+    pcm: [f32],
+    lang: str,
+    use_gpu: bool,
+) -> Result<(str, i64), str> needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cr) = try { std.ffi.CStr.from_str(runtime_dir)? } else { return .Err("Invalid runtime path") }
+        let .Ok(ce) = try { std.ffi.CStr.from_str(engine_id)? } else { return .Err("Invalid engine id") }
+        let .Ok(cm) = try { std.ffi.CStr.from_str(model_dir)? } else { return .Err("Invalid model dir") }
+        let .Ok(cl) = try { std.ffi.CStr.from_str(lang)? } else { return .Err("Invalid language") }
+        let tbuf: Vec<u8> = Vec.filled(65536u64, 0u8)
+        let ebuf: Vec<u8> = Vec.filled(512u64, 0u8)
+        let elapsed: i64 = 0i64
+        let rc = voxblu.host.Host.ext_transcribe(
+            cr, ce, cm, pcm, cl, if use_gpu { 1 } else { 0 }, mut tbuf, mut elapsed, mut ebuf
+        )
+        if rc != 0 {
+            return .Err(cbuf_to_str(ebuf))
+        }
+        .Ok((cbuf_to_str(tbuf), elapsed))
+    }
+}
+
+pub fn start_update_check(repo: str, cur_ver: str) -> bool needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(cr) = try { std.ffi.CStr.from_str(repo)? } else { return false }
+        let .Ok(cv) = try { std.ffi.CStr.from_str(cur_ver)? } else { return false }
+        voxblu.host.Host.update_check_start(cr, cv) == 0
+    }
+}
+
+pub fn start_post_process(endpoint: str, api_key: str, model: str, prompt: str, raw: str) -> bool needs { voxblu.host.Host } {
+    provide { std.mem.Arena } {
+        let .Ok(ce) = try { std.ffi.CStr.from_str(endpoint)? } else { return false }
+        let .Ok(ck) = try { std.ffi.CStr.from_str(api_key)? } else { return false }
+        let .Ok(cm) = try { std.ffi.CStr.from_str(model)? } else { return false }
+        let .Ok(cp) = try { std.ffi.CStr.from_str(prompt)? } else { return false }
+        let .Ok(cr) = try { std.ffi.CStr.from_str(raw)? } else { return false }
+        voxblu.host.Host.post_process_start(ce, ck, cm, cp, cr) == 0
     }
 }

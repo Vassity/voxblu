@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>VoxBlu — Calm, Fast Offline Voice Dictation</title>
-  <meta name="description" content="A 5.4 MB native GPU desktop dictation app powered by Telegram TinyASR (~32 MB, 75 languages). Warm, quiet, zero cloud, zero telemetry." />
+  <meta name="description" content="A ~5 MB native GPU desktop dictation app powered by Telegram TinyASR and optional 1-click sherpa-onnx engines (Parakeet, Whisper, Qwen3-ASR, SenseVoice, Moonshine). Offline speech-to-text that types into any focused window." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -34,12 +34,12 @@
     <section class="hero">
       <div class="eyebrow">
         <span class="eyebrow-dot"></span>
-        <span>MIT Open Source · 5.4 MB Binary · 100% Local</span>
+        <span>MIT Open Source · Offline STT · Zero Telemetry</span>
       </div>
       <h1>Speak naturally.<br />Type <em>anywhere.</em></h1>
       <p class="lead">
-        A quiet, tactile desktop dictation app built in Blood with Telegram TinyASR.
-        Transcribed offline in 75 languages and pasted right where your cursor rests — no cloud, no accounts, no GPU required.
+        Press a hotkey, speak, and watch clean punctuated text land inside any focused chat, editor, or terminal.
+        Runs Telegram TinyASR out of the box (~32 MB, CPU) plus 1-click installable Parakeet, Whisper, Qwen3-ASR, SenseVoice, and Moonshine engines — with zero cloud accounts.
       </p>
 
       <div class="cta-row">
@@ -91,95 +91,110 @@
 
     <section id="features" class="section">
       <div class="section-head">
-        <h2>Designed to feel calm at your desk</h2>
-        <p class="sub">Two warm studio themes, expressive typography, zero-distraction floating feedback, and sub-millisecond shortcut response.</p>
+        <h2>Everything you expect from a complete dictation tool</h2>
+        <p class="sub">Full Handy-class workflow in a fast native Blood binary — smart pasting, installable engines, clear speed &amp; accuracy meters, gentle audio cues, and opt-in updates.</p>
       </div>
       <div class="grid">
         <article class="card">
-          <h3>Midnight &amp; Warm Paper</h3>
-          <p>Switch seamlessly between velvety espresso-slate dark mode and cream-linen paper light mode, paired with five WCAG-tuned accents.</p>
+          <h3>Smart Paste Into Any Window</h3>
+          <p>Auto-switches between <code>Ctrl+V</code> in chats and <code>Ctrl+Shift+V</code> in terminals on Hyprland. Releases held modifiers before pasting and waits <code>850 ms</code> before restoring your clipboard.</p>
         </article>
         <article class="card">
-          <h3>~32 MB Offline Packs</h3>
-          <p>Telegram’s INT4 Zipformer TinyASR models run pure CPU across 75 languages with built-in punctuation, casing, and word timestamps.</p>
+          <h3>1-Click Heavy Engines</h3>
+          <p>Start lightweight on TinyASR (~32 MB CPU) or install Parakeet v3, Whisper Large v3 Turbo, Qwen3-ASR 0.6B, SenseVoice, and Moonshine via <code>sherpa-onnx v2.0.4</code> with a CPU / CUDA toggle.</p>
         </article>
         <article class="card">
-          <h3>Meet Blu, Your HUD Companion</h3>
-          <p>Blinks softly while idle, wakes with sound-reactive ripples while listening, focuses in honey gold while polishing, and smiles when pasted.</p>
+          <h3>Speed &amp; Quality Meters</h3>
+          <p>Every model card displays 5-pip Speed (<code>× RT</code>), Quality (published WER/CER), and RAM usage — plus live per-dictation latency measured right on your machine.</p>
         </article>
         <article class="card">
-          <h3>Zero Focus Steal</h3>
-          <p>Floats cleanly above fullscreen windows using Wayland <code>zwlr_layer_shell_v1</code> with click-through input and non-activating keyboard mode.</p>
+          <h3>Audio Cues &amp; Quiet Focus</h3>
+          <p>Soft synthesized start/stop/pasted/error chimes with adjustable volume, optional mute-system-audio while recording, Silero VAD, and a <code>Hidden</code> overlay mode when you want zero pop-ups.</p>
         </article>
         <article class="card">
-          <h3>Sub-Millisecond Trigger</h3>
-          <p>Zero-dependency <code>voxblu-ctl</code> wakes the daemon in under 0.4 ms, opens audio via condvar, and restores your clipboard asynchronously.</p>
+          <h3>Optional Post-Processing</h3>
+          <p>Off by default. Clean filler words or tweak formatting using local Ollama (<code>127.0.0.1</code>) or any HTTPS OpenAI-compatible API with safe fallback to your raw transcript on error.</p>
         </article>
         <article class="card">
-          <h3>Live Hotkey Recorder &amp; Test Area</h3>
-          <p>Click to record any shortcut, test it directly inside VoxBlu with live feedback, and copy exact generated snippets for Hyprland or Sway.</p>
+          <h3>Release Notifier &amp; Themes</h3>
+          <p>Optional GitHub release checker shows a quiet banner when a newer build ships (toggleable, zero telemetry). Styled in Midnight &amp; Warm Paper with Blu by your side.</p>
         </article>
       </div>
     </section>
 
     <section id="models" class="section">
       <div class="section-head">
-        <h2>Compact Model Lineup</h2>
-        <p class="sub">TinyASR runs out of the box in v1.0. Optional heavy GPU engines arrive in v1.1 behind the same pluggable engine interface.</p>
+        <h2>Model Comparison: Speed vs. Quality</h2>
+        <p class="sub">Pick a tiny instant CPU pack or install a heavy <code>sherpa-onnx</code> engine in one click. Estimates reflect typical mid-range laptop CPU performance for a 3-second utterance.</p>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Model / Engine</th>
-              <th>Download</th>
-              <th>Languages</th>
-              <th>Hardware</th>
+              <th>Download · RAM</th>
+              <th>Speed (est.)</th>
+              <th>Quality (est.)</th>
+              <th>Languages · Hardware</th>
               <th>Status</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td><strong>TinyASR (Telegram INT4)</strong></td>
-              <td class="mono">30–39 MB</td>
-              <td>75 languages &amp; scripts</td>
-              <td>CPU only (~120 MB RAM)</td>
-              <td><span class="badge ok">v1.0 Built In</span></td>
+              <td><strong>TinyASR (13 packs)</strong></td>
+              <td class="mono">31–39 MB · ~120 MB</td>
+              <td><span class="meter"><span class="pips"><i class="pip on speed"></i><i class="pip on speed"></i><i class="pip on speed"></i><i class="pip on speed"></i><i class="pip on speed"></i></span><span class="meter-lbl">~18× RT</span></span></td>
+              <td><span class="meter"><span class="pips"><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip"></i></span><span class="meter-lbl">~7.8% EN</span></span></td>
+              <td>75 langs · Live stream · CPU</td>
+              <td><span class="badge ok">Built In</span></td>
             </tr>
             <tr>
-              <td><strong>TinyLID</strong> (Language ID)</td>
-              <td class="mono">3.9 MB</td>
-              <td>78 languages</td>
-              <td>CPU only</td>
-              <td><span class="badge ok">v1.0 Module</span></td>
+              <td><strong>Moonshine Tiny EN</strong></td>
+              <td class="mono">28 MB · ~180 MB</td>
+              <td><span class="meter"><span class="pips"><i class="pip on speed"></i><i class="pip on speed"></i><i class="pip on speed"></i><i class="pip on speed"></i><i class="pip on speed"></i></span><span class="meter-lbl">~28× RT</span></span></td>
+              <td><span class="meter"><span class="pips"><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip"></i><i class="pip"></i></span><span class="meter-lbl">~9.1% EN</span></span></td>
+              <td>English only · CPU ultra-light</td>
+              <td><span class="badge opt">1-Click Install</span></td>
             </tr>
             <tr>
-              <td><strong>TinyPar</strong> (Paragraphs)</td>
-              <td class="mono">0.7 MB</td>
-              <td>Automatic breaks</td>
-              <td>CPU only</td>
-              <td><span class="badge ok">v1.0 Module</span></td>
+              <td><strong>SenseVoice Small INT8</strong></td>
+              <td class="mono">158 MB · ~400 MB</td>
+              <td><span class="meter"><span class="pips"><i class="pip on speed"></i><i class="pip on speed"></i><i class="pip on speed"></i><i class="pip on speed"></i><i class="pip on speed"></i></span><span class="meter-lbl">~24× RT</span></span></td>
+              <td><span class="meter"><span class="pips"><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip"></i></span><span class="meter-lbl">~7.2% est.</span></span></td>
+              <td>EN, ZH, JA, KO, YUE · CPU fast</td>
+              <td><span class="badge opt">1-Click Install</span></td>
             </tr>
             <tr>
-              <td>Qwen3-ASR 1.7B</td>
-              <td class="mono">~1.2 GB</td>
-              <td>52 languages &amp; dialects</td>
-              <td>GPU optional</td>
-              <td><span class="badge plan">Planned v1.1</span></td>
+              <td><strong>Parakeet TDT 0.6B v3</strong></td>
+              <td class="mono">465 MB · ~900 MB</td>
+              <td><span class="meter"><span class="pips"><i class="pip on speed"></i><i class="pip on speed"></i><i class="pip on speed"></i><i class="pip on speed"></i><i class="pip"></i></span><span class="meter-lbl">~12× RT</span></span></td>
+              <td><span class="meter"><span class="pips"><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip on acc"></i></span><span class="meter-lbl">~6.3% EN</span></span></td>
+              <td>25 EU langs · CPU / GPU</td>
+              <td><span class="badge opt">1-Click Install</span></td>
             </tr>
             <tr>
-              <td>Whisper Large v3 Turbo</td>
-              <td class="mono">574 MB–1.6 GB</td>
-              <td>99 languages</td>
-              <td>Vulkan / CUDA</td>
-              <td><span class="badge plan">Planned v1.1</span></td>
+              <td><strong>Whisper Large v3 Turbo</strong></td>
+              <td class="mono">537 MB · ~1.1 GB</td>
+              <td><span class="meter"><span class="pips"><i class="pip on speed"></i><i class="pip on speed"></i><i class="pip on speed"></i><i class="pip"></i><i class="pip"></i></span><span class="meter-lbl">~5× RT</span></span></td>
+              <td><span class="meter"><span class="pips"><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip on acc"></i></span><span class="meter-lbl">~5.8% EN</span></span></td>
+              <td>99 langs · Digits · GPU rec.</td>
+              <td><span class="badge opt">1-Click Install</span></td>
             </tr>
             <tr>
-              <td>Parakeet TDT 0.6B v3</td>
-              <td class="mono">~650 MB</td>
-              <td>25 European languages</td>
-              <td>CPU / GPU</td>
-              <td><span class="badge plan">Planned v1.1</span></td>
+              <td><strong>Qwen3-ASR 0.6B INT8</strong></td>
+              <td class="mono">837 MB · ~1.6 GB</td>
+              <td><span class="meter"><span class="pips"><i class="pip on speed"></i><i class="pip on speed"></i><i class="pip"></i><i class="pip"></i><i class="pip"></i></span><span class="meter-lbl">~3× RT</span></span></td>
+              <td><span class="meter"><span class="pips"><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip on acc"></i><i class="pip on acc"></i></span><span class="meter-lbl">~5.5% est.</span></span></td>
+              <td>Multilingual · Accents · GPU rec.</td>
+              <td><span class="badge opt">1-Click Install</span></td>
+            </tr>
+            <tr>
+              <td><strong>TinyLID &amp; TinyPar</strong></td>
+              <td class="mono">3.9 MB · 0.7 MB</td>
+              <td class="mono">&lt;20 ms</td>
+              <td class="mono">78 langs / ¶</td>
+              <td>Companion modules · CPU only</td>
+              <td><span class="badge ok">Built-In Opt.</span></td>
             </tr>
           </tbody>
         </table>
@@ -248,7 +263,7 @@ blood build voxblu.main -o build/voxblu.exe</code></pre>
 
   <footer class="footer">
     <span>VoxBlu · MIT License © 2026 Vassity</span>
-    <span>No telemetry · No cloud · Speech-to-text only</span>
+    <span>No telemetry · Optional GitHub release check · Speech-to-text only</span>
     <a href="https://github.com/Vassity/voxblu" target="_blank" rel="noopener">GitHub</a>
   </footer>
 

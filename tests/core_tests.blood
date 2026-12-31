@@ -3,10 +3,12 @@ namespace voxblu.tests
 
 test "config TOML round-trip preserves all user choices" {
     let cfg = voxblu.config.Config {
+        active_engine: "parakeet-v3"
         active_pack: "fr-de"
         language: "fr"
         auto_paragraphs: false
         auto_detect_lang: true
+        ext_gpu_provider: true
         mic_device: "plughw:1,0"
         beam_width: 1u32
         low_cpu: true
@@ -15,28 +17,42 @@ test "config TOML round-trip preserves all user choices" {
         hotkey: "Ctrl+Space"
         ptt_hotkey: "F8"
         hotkey_tested: true
-        output_mode: .TerminalPaste
-        paste_delay_ms: 45
+        output_mode: .CtrlShiftV
+        paste_delay_ms: 85
         restore_clipboard: false
         trailing_space: false
+        sound_feedback: false
+        sound_volume_pct: 80
+        mute_while_recording: true
         save_history: false
         close_to_background: false
+        launch_on_login: true
+        start_hidden: true
+        check_updates: false
+        dismissed_update_tag: "v1.2.0"
         app_theme: .Light
         overlay_preset: .RadialHud
-        overlay_position: .TopRight
+        overlay_position: .Hidden
         overlay_size: .Wide
         accent_theme: .BloodCoral
         show_live_caption: false
         overlay_opacity: 0.85
         custom_terms: "VoxBlu, TinyASR"
         replacements: "vox blue=VoxBlu"
+        post_process_enabled: true
+        post_process_url: "http://127.0.0.1:11434/v1/chat/completions"
+        post_process_model: "qwen2.5:3b"
+        post_process_prompt: "Fix punctuation:\n$${output}"
+        post_process_key: "sk-local-test"
     }
     let toml = voxblu.config.Config.to_toml(cfg)
     let got = voxblu.config.Config.from_toml(toml)
+    assert got.active_engine == "parakeet-v3"
     assert got.active_pack == "fr-de"
     assert got.language == "fr"
     assert !got.auto_paragraphs
     assert got.auto_detect_lang
+    assert got.ext_gpu_provider
     assert got.mic_device == "plughw:1,0"
     assert got.beam_width == 1u32
     assert got.low_cpu
@@ -45,23 +61,35 @@ test "config TOML round-trip preserves all user choices" {
     assert got.hotkey == "Ctrl+Space"
     assert got.ptt_hotkey == "F8"
     assert got.hotkey_tested
-    assert got.output_mode == .TerminalPaste
-    assert got.paste_delay_ms == 45
+    assert got.output_mode == .CtrlShiftV
+    assert got.paste_delay_ms == 85
     assert !got.restore_clipboard
     assert !got.trailing_space
+    assert !got.sound_feedback
+    assert got.sound_volume_pct == 80
+    assert got.mute_while_recording
     assert !got.save_history
     assert !got.close_to_background
+    assert got.launch_on_login
+    assert got.start_hidden
+    assert !got.check_updates
+    assert got.dismissed_update_tag == "v1.2.0"
     assert got.app_theme == .Light
     assert got.overlay_preset == .RadialHud
-    assert got.overlay_position == .TopRight
+    assert got.overlay_position == .Hidden
     assert got.overlay_size == .Wide
     assert got.accent_theme == .BloodCoral
     assert !got.show_live_caption
     assert got.custom_terms == "VoxBlu, TinyASR"
     assert got.replacements == "vox blue=VoxBlu"
+    assert got.post_process_enabled
+    assert got.post_process_url == "http://127.0.0.1:11434/v1/chat/completions"
+    assert got.post_process_model == "qwen2.5:3b"
+    assert got.post_process_prompt == "Fix punctuation:\n$${output}"
+    assert got.post_process_key == "sk-local-test"
 }
 
-test "catalog URLs are HTTPS Hugging Face gz packs and v1.1 slots are clearly unavailable" {
+test "catalog URLs are valid HTTPS and all 6 engines have speed and quality scores" {
     let packs = voxblu.models.curated_packs()
     assert packs.len() >= 10u64
     for p in packs {
@@ -69,13 +97,29 @@ test "catalog URLs are HTTPS Hugging Face gz packs and v1.1 slots are clearly un
         assert u.starts_with("https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/")
         assert u.ends_with(".tzf.gz")
         assert !p.local_file.ends_with(".gz")
+        assert p.speed_score >= 1u32 && p.speed_score <= 5u32
+        assert p.acc_score >= 1u32 && p.acc_score <= 5u32
+        assert !p.speed_label.is_empty()
+        assert !p.acc_label.is_empty()
+        assert !p.ram_hint.is_empty()
+    }
+    let ext = voxblu.models.ext_engines()
+    assert ext.len() == 5u64
+    for ee in ext {
+        let eu = voxblu.models.ext_model_url(ee)
+        assert eu.starts_with("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/")
+        assert eu.ends_with(".tar.bz2")
+        assert ee.speed_score >= 1u32 && ee.speed_score <= 5u32
+        assert ee.acc_score >= 1u32 && ee.acc_score <= 5u32
+        assert !ee.speed_label.is_empty()
+        assert !ee.acc_label.is_empty()
+        assert !ee.ram_hint.is_empty()
     }
     let engines = voxblu.engine.all_engines()
-    assert engines[0].available
-    assert !engines[1].available
-    assert engines[1].status_label.contains("Planned")
-    assert !engines[2].available
-    assert !engines[3].available
+    assert engines.len() == 6u64
+    for eng in engines {
+        assert eng.available
+    }
 }
 
 test "event merger handles commit, partial, eou, and tinypar replace without duplication" {
@@ -138,6 +182,7 @@ test "history JSONL round-trip, search, and delete" {
         id: 1u64
         timestamp_ms: 1700000000000i64
         duration_ms: 2400i64
+        transcribe_ms: 145i64
         language: "en"
         model_id: "en-es-it-pt"
         output_mode: "smart-paste"
@@ -147,6 +192,7 @@ test "history JSONL round-trip, search, and delete" {
         id: 2u64
         timestamp_ms: 1700000005000i64
         duration_ms: 1100i64
+        transcribe_ms: 0i64
         language: "pt"
         model_id: "en-es-it-pt"
         output_mode: "copy-only"
@@ -156,7 +202,9 @@ test "history JSONL round-trip, search, and delete" {
     let parsed = voxblu.history.parse_all(raw)
     assert parsed.len() == 2u64
     assert parsed[0].text == "Say \"hello\"\nworld"
+    assert parsed[0].transcribe_ms == 145i64
     assert parsed[1].language == "pt"
+    assert parsed[1].transcribe_ms == 0i64
     let found = voxblu.history.filter_entries(parsed, "bom")
     assert found.len() == 1u64
     assert found[0].id == 2u64
@@ -176,19 +224,24 @@ test "hotkey formatter, matcher, and dynamic compositor snippets" {
     // Reject bare letter and Escape
     assert voxblu.hotkey.format_host_key(97, 0u32, false) is .None
     assert voxblu.hotkey.format_host_key(voxblu.hotkey.KEY_ESCAPE, 0u32, false) is .None
+    // Modifier chord detector
+    assert voxblu.hotkey.combo_has_modifiers("Ctrl+Alt+Space")
+    assert !voxblu.hotkey.combo_has_modifiers("F9")
     // Match chord case-insensitively
     assert voxblu.hotkey.matches_host_key("super+h", 104, voxblu.hotkey.MOD_BIT_SUPER, false)
     assert voxblu.hotkey.matches_key_name("F9", voxblu.hotkey.KEY_F1 + 8)
-    // Snippets reflect the chosen hotkey (no hardcoded Super+H leak)
+    // Snippets reflect the chosen hotkey and invoke voxblu-ctl
     let hconf = voxblu.hotkey.hyprland_conf_snippet("Ctrl+Space", .Toggle)
     assert hconf.contains("CTRL, space")
+    assert hconf.contains("voxblu-ctl toggle --launch")
     assert !hconf.contains("SUPER, H")
     let hlua = voxblu.hotkey.hyprland_lua_snippet("Alt+V", .PushToTalk)
     assert hlua.contains("hl.bind(\"ALT + V\"")
-    assert hlua.contains("hl.dsp.exec_cmd(\"voxblu start\")")
+    assert hlua.contains("hl.dsp.exec_cmd(\"voxblu-ctl start\")")
     assert hlua.contains("release = true")
     let sway = voxblu.hotkey.sway_snippet("Super+Space", .Toggle)
     assert sway.contains("$$mod+space")
+    assert sway.contains("voxblu-ctl toggle --launch")
 }
 
 test "catalog marks a single recommended default pack with concise metadata" {

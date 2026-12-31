@@ -205,6 +205,13 @@ pub fn paint_nav_icon(mut c: ui.canvas.Ctx, tab: voxblu.ui.Tab, color: ui.Color,
             c.line(ui.canvas.Pt.new(cx - w0, cy), ui.canvas.Pt.new(cx + w0 * 0.72, cy), st)
             c.line(ui.canvas.Pt.new(cx - w0, cy + sz * 0.22), ui.canvas.Pt.new(cx + w0 * 0.45, cy + sz * 0.22), st)
         }
+        .PostProcess => {
+            // Crisp magic-wand / sparkle diagonal for optional LLM cleanup
+            c.line(ui.canvas.Pt.new(cx - sz * 0.28, cy + sz * 0.28), ui.canvas.Pt.new(cx + sz * 0.14, cy - sz * 0.14), st)
+            c.line(ui.canvas.Pt.new(cx + sz * 0.22, cy - sz * 0.34), ui.canvas.Pt.new(cx + sz * 0.22, cy - sz * 0.14), ic_st(color, 1.2))
+            c.line(ui.canvas.Pt.new(cx + sz * 0.12, cy - sz * 0.24), ui.canvas.Pt.new(cx + sz * 0.32, cy - sz * 0.24), ic_st(color, 1.2))
+            c.line(ui.canvas.Pt.new(cx - sz * 0.26, cy - sz * 0.10), ui.canvas.Pt.new(cx - sz * 0.26, cy - sz * 0.02), ic_st(color.with_alpha(0.75), 1.4))
+        }
         .History => {
             // Clock circle + hands
             c.ring(ui.canvas.Pt.new(cx, cy), sz * 0.32, 0.0, ICON_TAU, 1.0, st)

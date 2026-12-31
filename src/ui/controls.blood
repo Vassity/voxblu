@@ -325,6 +325,46 @@ pub fn vb_keycap_row(
     }
 }
 
+/// Compact 5-pip visual rating meter for model Speed & Quality comparisons.
+pub fn vb_meter_pips(
+    mut v: ui.View<voxblu.ui.Msg>,
+    key: str,
+    title: str,
+    score: u32,
+    detail: str,
+    fill_col: ui.Color,
+    pal: voxblu.ui.Palette,
+    fonts: voxblu.ui.FontSlots,
+) {
+    v.row(key, ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
+        v.text("${key}-t", title, v.style(ui.Style {
+            font: ui.Font.aligned(10.5, fonts.ui_semi, .Left)
+            text_trim: .Cap
+            color: .Some(pal.subtle)
+        }))
+        v.row("${key}-p", ui.Box { w: .Hug, h: .Hug, gap: 2.5, align: .Center }) { mut v =>
+            let pi: u32 = 1u32
+            while pi <= 5u32 {
+                let on = pi <= score
+                v.rect("${key}-p-${pi}", ui.Box {
+                    w: .Fixed { pt: 10.0 }
+                    h: .Fixed { pt: 5.0 }
+                    style: v.style(ui.Style {
+                        bg: .Some(if on { fill_col } else { pal.border_strong })
+                        corners: .Capsule
+                    })
+                })
+                pi += 1u32
+            }
+        }
+        v.text("${key}-d", detail, v.style(ui.Style {
+            font: ui.Font.aligned(10.5, fonts.tab_mono, .Left)
+            text_trim: .Cap
+            color: .Some(pal.muted)
+        }))
+    }
+}
+
 /// Real clickable circular color swatches for VoxBlu's 5 curated accent palettes.
 pub fn vb_swatch_row(
     mut v: ui.View<voxblu.ui.Msg>,

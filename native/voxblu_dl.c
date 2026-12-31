@@ -170,6 +170,11 @@ static int ends_with_gz(const char *s) {
     return n > 3 && strcmp(s + n - 3, ".gz") == 0;
 }
 
+static int ends_with_tar_bz2(const char *s) {
+    size_t n = strlen(s);
+    return n > 8 && strcmp(s + n - 8, ".tar.bz2") == 0;
+}
+
 static void *dl_thread_main(void *arg) {
     (void)arg;
     char url[1024], dest[512];
@@ -178,12 +183,17 @@ static void *dl_thread_main(void *arg) {
     snprintf(dest, sizeof(dest), "%s", g_dl.dest);
     pthread_mutex_unlock(&g_dl.mu);
 
+    int is_dir_tar = ends_with_tar_bz2(url);
     char dir[512];
     snprintf(dir, sizeof(dir), "%s", dest);
-    char *slash = strrchr(dir, '/');
-    if (slash && slash != dir) {
-        *slash = '\0';
+    if (is_dir_tar) {
         voxblu_mkdir_p(dir);
+    } else {
+        char *slash = strrchr(dir, '/');
+        if (slash && slash != dir) {
+            *slash = '\0';
+            voxblu_mkdir_p(dir);
+        }
     }
 
     char dl_tmp[580];
@@ -243,7 +253,21 @@ static void *dl_thread_main(void *arg) {
         return NULL;
     }
 
-    if (ends_with_gz(url)) {
+    if (is_dir_tar) {
+        pthread_mutex_lock(&g_dl.mu);
+        g_dl.state = 2; /* decompressing */
+        pthread_mutex_unlock(&g_dl.mu);
+        char gerr[256];
+        if (voxblu_extract_tar_bz2(dl_tmp, dest, gerr, sizeof(gerr)) != 0) {
+            unlink(dl_tmp);
+            pthread_mutex_lock(&g_dl.mu);
+            g_dl.state = 4;
+            snprintf(g_dl.error, sizeof(g_dl.error), "%s", gerr);
+            pthread_mutex_unlock(&g_dl.mu);
+            return NULL;
+        }
+        unlink(dl_tmp);
+    } else if (ends_with_gz(url)) {
         pthread_mutex_lock(&g_dl.mu);
         g_dl.state = 2; /* decompressing */
         pthread_mutex_unlock(&g_dl.mu);

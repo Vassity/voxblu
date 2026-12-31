@@ -87,7 +87,7 @@ int voxblu_clipboard_get(char *out, size_t cap) {
     return run_pipe_out(argv, out, cap);
 }
 
-static int send_cmd_v(void) {
+static int send_cmd_v(int32_t mode) {
     if (!AXIsProcessTrusted()) return -1;
     CGEventSourceRef src = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
     if (!src) return -1;
@@ -99,8 +99,10 @@ static int send_cmd_v(void) {
         CFRelease(src);
         return -1;
     }
-    CGEventSetFlags(down, kCGEventFlagMaskCommand);
-    CGEventSetFlags(up, kCGEventFlagMaskCommand);
+    CGEventFlags flags = kCGEventFlagMaskCommand;
+    if (mode == 4) flags |= kCGEventFlagMaskShift;
+    CGEventSetFlags(down, flags);
+    CGEventSetFlags(up, flags);
     CGEventPost(kCGAnnotatedSessionEventTap, down);
     CGEventPost(kCGAnnotatedSessionEventTap, up);
     CFRelease(down);
@@ -142,13 +144,13 @@ int voxblu_output_text(const char *text,
     }
 
     voxblu_sleep_ms((uint32_t)paste_delay_ms);
-    if (send_cmd_v() == 0) {
+    if (send_cmd_v(mode) == 0) {
         if (restore_clipboard && had_saved && saved) {
-            voxblu_sleep_ms(180);
+            voxblu_sleep_ms(850);
             voxblu_clipboard_set(saved);
         }
         free(saved);
-        if (status_out && status_cap) snprintf(status_out, status_cap, "Pasted");
+        if (status_out && status_cap) snprintf(status_out, status_cap, mode == 4 ? "Pasted (Cmd+Shift+V)" : "Pasted (Cmd+V)");
         return 0;
     }
 

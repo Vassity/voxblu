@@ -459,8 +459,43 @@ td.mono { font-size: 13px; color: var(--muted); }
   background: color-mix(in srgb, var(--ok) 15%, transparent);
   color: var(--ok);
 }
+.badge.opt {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+}
 .badge.plan {
   background: var(--card-alt);
+  color: var(--muted);
+}
+
+.meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.pips {
+  display: inline-flex;
+  gap: 3px;
+}
+.pip {
+  width: 9px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--card-alt);
+  border: 1px solid var(--border-strong);
+}
+.pip.on.speed {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.pip.on.acc {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.meter-lbl {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
   color: var(--muted);
 }
 

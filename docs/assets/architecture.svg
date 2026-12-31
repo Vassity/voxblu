@@ -6,14 +6,14 @@
   </defs>
   <rect width="1200" height="280" rx="20" fill="#111216" stroke="#FFF8EE" stroke-opacity="0.12" stroke-width="1.5"/>
   <text x="48" y="48" fill="#F5F2EB" font-family="Fraunces, Georgia, serif" font-size="24" font-weight="600">Single-Process Offline Dictation Pipeline</text>
-  <text x="48" y="73" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif" font-size="13.5">5.4 MB native Blood binary · zero cloud · zero wrapper servers · HTTPS downloads use system libcurl</text>
+  <text x="48" y="73" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif" font-size="13.5">Native Blood binary · TinyASR built in + optional sherpa-onnx sidecar · libcurl downloads &amp; opt-in update check</text>
 
   <!-- Boxes -->
   <g transform="translate(48, 108)" font-family="'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif">
     <rect width="176" height="106" rx="14" fill="#1B1C22" stroke="#3B9EFF" stroke-opacity="0.55" stroke-width="1.5"/>
     <text x="88" y="34" text-anchor="middle" fill="#88DAFF" font-size="11.5" font-weight="700">1. TRIGGER</text>
     <text x="88" y="60" text-anchor="middle" fill="#F5F2EB" font-size="14" font-weight="600">Hotkey / IPC</text>
-    <text x="88" y="82" text-anchor="middle" fill="#A8A4AB" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11">voxblu-ctl &lt;0.4 ms</text>
+    <text x="88" y="82" text-anchor="middle" fill="#A8A4AB" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11">voxblu-ctl · &lt;0.4 ms</text>
 
     <line x1="176" y1="53" x2="212" y2="53" stroke="#88DAFF" stroke-width="2" marker-end="url(#arr)"/>
 
@@ -21,38 +21,38 @@
       <rect width="184" height="106" rx="14" fill="#1B1C22" stroke="#FFF8EE" stroke-opacity="0.14" stroke-width="1.5"/>
       <text x="92" y="34" text-anchor="middle" fill="#7DECCB" font-size="11.5" font-weight="700">2. CAPTURE</text>
       <text x="92" y="60" text-anchor="middle" fill="#F5F2EB" font-size="14" font-weight="600">ALSA / PipeWire</text>
-      <text x="92" y="82" text-anchor="middle" fill="#A8A4AB" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11">16 kHz mono f32</text>
+      <text x="92" y="82" text-anchor="middle" fill="#A8A4AB" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11">chimes · auto-mute</text>
     </g>
 
     <line x1="400" y1="53" x2="436" y2="53" stroke="#88DAFF" stroke-width="2" marker-end="url(#arr)"/>
 
     <g transform="translate(440, 0)">
-      <rect width="188" height="106" rx="14" fill="#1B1C22" stroke="#FFF8EE" stroke-opacity="0.14" stroke-width="1.5"/>
-      <text x="94" y="34" text-anchor="middle" fill="#F4C16A" font-size="11.5" font-weight="700">3. LANG ID (AUTO)</text>
-      <text x="94" y="60" text-anchor="middle" fill="#F5F2EB" font-size="14" font-weight="600">TinyLID (3.9 MB)</text>
-      <text x="94" y="82" text-anchor="middle" fill="#A8A4AB" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11">buffer + replay</text>
+      <rect width="194" height="106" rx="14" fill="#1B1C22" stroke="#3B9EFF" stroke-opacity="0.55" stroke-width="1.5"/>
+      <text x="97" y="34" text-anchor="middle" fill="#3B9EFF" font-size="11.5" font-weight="700">3. TRANSCRIBE</text>
+      <text x="97" y="60" text-anchor="middle" fill="#F5F2EB" font-size="14" font-weight="600">TinyASR / sherpa</text>
+      <text x="97" y="82" text-anchor="middle" fill="#A8A4AB" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11">6 engines · CPU/CUDA</text>
     </g>
 
-    <line x1="628" y1="53" x2="664" y2="53" stroke="#88DAFF" stroke-width="2" marker-end="url(#arr)"/>
+    <line x1="634" y1="53" x2="670" y2="53" stroke="#88DAFF" stroke-width="2" marker-end="url(#arr)"/>
 
-    <g transform="translate(668, 0)">
-      <rect width="204" height="106" rx="14" fill="#1B1C22" stroke="#3B9EFF" stroke-opacity="0.55" stroke-width="1.5"/>
-      <text x="102" y="34" text-anchor="middle" fill="#3B9EFF" font-size="11.5" font-weight="700">4. TRANSCRIBE</text>
-      <text x="102" y="60" text-anchor="middle" fill="#F5F2EB" font-size="14" font-weight="600">TinyASR INT4</text>
-      <text x="102" y="82" text-anchor="middle" fill="#A8A4AB" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11">stream + beam=4</text>
+    <g transform="translate(674, 0)">
+      <rect width="198" height="106" rx="14" fill="#1B1C22" stroke="#FFF8EE" stroke-opacity="0.14" stroke-width="1.5"/>
+      <text x="99" y="34" text-anchor="middle" fill="#F4C16A" font-size="11.5" font-weight="700">4. POST-PROCESS</text>
+      <text x="99" y="60" text-anchor="middle" fill="#F5F2EB" font-size="14" font-weight="600">Optional (OFF)</text>
+      <text x="99" y="82" text-anchor="middle" fill="#A8A4AB" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11">Ollama / HTTPS API</text>
     </g>
 
     <line x1="872" y1="53" x2="908" y2="53" stroke="#88DAFF" stroke-width="2" marker-end="url(#arr)"/>
 
     <g transform="translate(912, 0)">
       <rect width="192" height="48" rx="12" fill="#1B2838" stroke="#3B9EFF" stroke-opacity="0.55"/>
-      <text x="96" y="29" text-anchor="middle" fill="#88DAFF" font-size="13" font-weight="600">Blu Layer-Shell HUD</text>
+      <text x="96" y="29" text-anchor="middle" fill="#88DAFF" font-size="13" font-weight="600">Blu HUD / Hidden</text>
       <rect y="58" width="192" height="48" rx="12" fill="#162922" stroke="#4CD4A0" stroke-opacity="0.55"/>
-      <text x="96" y="87" text-anchor="middle" fill="#4CD4A0" font-size="13" font-weight="600">Smart Paste / Type</text>
+      <text x="96" y="87" text-anchor="middle" fill="#4CD4A0" font-size="13" font-weight="600">Smart Paste · 850 ms</text>
     </g>
   </g>
 
   <text x="48" y="250" fill="#88838C" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5">
-    Linux (ALSA/Wayland/Vulkan) · macOS (CoreAudio/Metal/CGEvent) · Windows (winmm/D3D12/SendInput) · libtinyasr.a (Apache-2.0)
+    PTT modifier release + Ctrl+V/Ctrl+Shift+V · Optional GitHub release check (zero telemetry) · Linux / macOS / Windows
   </text>
 </svg>

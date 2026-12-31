@@ -181,6 +181,40 @@ static int is_wayland(void) {
     return strncmp(kind, "wayland", 7) == 0;
 }
 
+/* Transient in-memory check: detects terminal emulators on Hyprland so Smart Paste sends Ctrl+Shift+V.
+ * Never logs, prints, or stores any window metadata. */
+static int active_window_is_terminal(void) {
+    if (!getenv("HYPRLAND_INSTANCE_SIGNATURE") || !voxblu_env_has_tool("hyprctl")) return 0;
+    char buf[4096];
+    char *argv[] = { "hyprctl", "activewindow", "-j", NULL };
+    if (run_argv_pipe_out(argv, buf, sizeof(buf)) <= 0) return 0;
+    const char *cls = strstr(buf, "\"class\"");
+    if (!cls) return 0;
+    const char *colon = strchr(cls, ':');
+    if (!colon) return 0;
+    const char *q1 = strchr(colon, '"');
+    if (!q1) return 0;
+    q1++;
+    const char *q2 = strchr(q1, '"');
+    if (!q2 || q2 <= q1) return 0;
+    char name[128];
+    size_t len = (size_t)(q2 - q1);
+    if (len >= sizeof(name)) len = sizeof(name) - 1;
+    memcpy(name, q1, len);
+    name[len] = '\0';
+
+    static const char *const k_terms[] = {
+        "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole",
+        "gnome-terminal", "xterm", "urxvt", "terminator", "tilix", "rio",
+        "warp", "tabby", "hyper", "st-256color", "tmux", "yakuake", "contour",
+        "org.codeberg.dnkl.foot", "com.mitchellh.ghostty", NULL
+    };
+    for (int i = 0; k_terms[i]; i++) {
+        if (str_contains_ci(name, k_terms[i])) return 1;
+    }
+    return 0;
+}
+
 int voxblu_clipboard_set(const char *text) {
     if (!text) text = "";
     if (is_wayland() && voxblu_env_has_tool("wl-copy")) {
@@ -216,32 +250,53 @@ int voxblu_clipboard_get(char *out, size_t cap) {
     return -1;
 }
 
-static int send_paste_chord(int32_t mode) {
+static int send_paste_chord(int32_t chord_kind) {
+    /* chord_kind: 0=Ctrl+V, 1=Shift+Insert, 4=Ctrl+Shift+V */
     if (is_wayland()) {
         if (voxblu_env_has_tool("wtype")) {
-            if (mode == 1) {
-                char *argv[] = { "wtype", "-M", "shift", "-k", "Insert", "-m", "shift", NULL };
+            /* Explicitly release common modifiers before sending the paste chord so Push-to-Talk
+             * chords like Ctrl+Alt+Space never leak Alt into Ctrl+V (turning it into Ctrl+Alt+V). */
+            if (chord_kind == 1) {
+                char *argv[] = {
+                    "wtype", "-m", "alt", "-m", "logo", "-m", "ctrl",
+                    "-M", "shift", "-k", "Insert", "-m", "shift", NULL
+                };
+                return run_argv_quiet(argv);
+            } else if (chord_kind == 4) {
+                char *argv[] = {
+                    "wtype", "-m", "alt", "-m", "logo",
+                    "-M", "ctrl", "-M", "shift", "-k", "v", "-m", "shift", "-m", "ctrl", NULL
+                };
                 return run_argv_quiet(argv);
             } else {
-                char *argv[] = { "wtype", "-M", "ctrl", "-k", "v", "-m", "ctrl", NULL };
+                char *argv[] = {
+                    "wtype", "-m", "alt", "-m", "logo", "-m", "shift",
+                    "-M", "ctrl", "-k", "v", "-m", "ctrl", NULL
+                };
                 return run_argv_quiet(argv);
             }
         }
         if (voxblu_env_has_tool("ydotool")) {
-            /* evdev keycodes: LCtrl=29, LShift=42, V=47, Insert=110 */
-            if (mode == 1) {
-                char *argv[] = { "ydotool", "key", "42:1", "110:1", "110:0", "42:0", NULL };
+            /* evdev keycodes: LCtrl=29, LShift=42, LAlt=56, V=47, Insert=110 */
+            if (chord_kind == 1) {
+                char *argv[] = { "ydotool", "key", "56:0", "29:0", "42:1", "110:1", "110:0", "42:0", NULL };
+                return run_argv_quiet(argv);
+            } else if (chord_kind == 4) {
+                char *argv[] = { "ydotool", "key", "56:0", "29:1", "42:1", "47:1", "47:0", "42:0", "29:0", NULL };
                 return run_argv_quiet(argv);
             } else {
-                char *argv[] = { "ydotool", "key", "29:1", "47:1", "47:0", "29:0", NULL };
+                char *argv[] = { "ydotool", "key", "56:0", "42:0", "29:1", "47:1", "47:0", "29:0", NULL };
                 return run_argv_quiet(argv);
             }
         }
         return -1;
     }
     if (voxblu_env_has_tool("xdotool")) {
-        if (mode == 1) {
+        if (chord_kind == 1) {
             char *argv[] = { "xdotool", "key", "--clearmodifiers", "Shift+Insert", NULL };
+            return run_argv_quiet(argv);
+        } else if (chord_kind == 4) {
+            char *argv[] = { "xdotool", "key", "--clearmodifiers", "ctrl+shift+v", NULL };
             return run_argv_quiet(argv);
         } else {
             char *argv[] = { "xdotool", "key", "--clearmodifiers", "ctrl+v", NULL };
@@ -254,13 +309,14 @@ static int send_paste_chord(int32_t mode) {
 typedef struct RestoreJob {
     char *saved;
     uint64_t gen;
+    uint32_t delay_ms;
 } RestoreJob;
 
 static _Atomic uint64_t g_clip_gen = 0;
 
 static void *clipboard_restore_thread(void *arg) {
     RestoreJob *job = (RestoreJob *)arg;
-    voxblu_sleep_ms(180);
+    voxblu_sleep_ms(job->delay_ms);
     if (atomic_load(&g_clip_gen) == job->gen && job->saved) {
         voxblu_clipboard_set(job->saved);
     }
@@ -284,8 +340,12 @@ int voxblu_output_text(const char *text,
 
     if (mode == 2) {
         /* Direct type mode without modifying clipboard */
+        if (paste_delay_ms > 0) voxblu_sleep_ms((uint32_t)paste_delay_ms);
         if (is_wayland() && voxblu_env_has_tool("wtype")) {
-            char *argv[] = { "wtype", "--", (char *)text, NULL };
+            char *argv[] = {
+                "wtype", "-m", "alt", "-m", "logo", "-m", "ctrl", "-m", "shift",
+                "--", (char *)text, NULL
+            };
             if (run_argv_quiet(argv) == 0) {
                 if (status_out && status_cap) snprintf(status_out, status_cap, "Typed");
                 return 0;
@@ -341,14 +401,26 @@ int voxblu_output_text(const char *text,
         return 0;
     }
 
+    int32_t chord_kind = mode;
+    const char *label = "Pasted (Ctrl+V)";
+    if (mode == 0 && active_window_is_terminal()) {
+        chord_kind = 4;
+        label = "Pasted (Ctrl+Shift+V)";
+    } else if (mode == 1) {
+        label = "Pasted (Shift+Ins)";
+    } else if (mode == 4) {
+        label = "Pasted (Ctrl+Shift+V)";
+    }
+
     voxblu_sleep_ms((uint32_t)paste_delay_ms);
-    if (send_paste_chord(mode) == 0) {
+    if (send_paste_chord(chord_kind) == 0) {
         if (restore_clipboard && had_saved && saved) {
-            /* Restore asynchronously so finish/overlay confirmation isn't stalled by 180 ms */
+            /* Generous restore delay so Electron/Chromium/chat apps always finish reading the clipboard. */
             RestoreJob *job = (RestoreJob *)malloc(sizeof(RestoreJob));
             if (job) {
                 job->saved = saved;
                 job->gen = my_gen;
+                job->delay_ms = 850u;
                 pthread_t th;
                 if (pthread_create(&th, NULL, clipboard_restore_thread, job) == 0) {
                     pthread_detach(th);
@@ -359,14 +431,14 @@ int voxblu_output_text(const char *text,
             }
         }
         free(saved);
-        if (status_out && status_cap) snprintf(status_out, status_cap, "Pasted");
+        if (status_out && status_cap) snprintf(status_out, status_cap, "%s", label);
         return 0;
     }
 
     free(saved);
     if (status_out && status_cap) {
         snprintf(status_out, status_cap,
-                 is_wayland() ? "Copied (install wtype to auto-paste)" : "Copied (install xdotool to auto-paste)");
+                 is_wayland() ? "Copied · Press Ctrl+V (install wtype)" : "Copied · Press Ctrl+V (install xdotool)");
     }
     return 0;
 }

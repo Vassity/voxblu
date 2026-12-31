@@ -205,13 +205,19 @@ priv fn sway_combo(combo: str) -> str {
     std.text.join(parts, "+")
 }
 
+/// Checks whether `combo` uses modifier keys (Ctrl, Alt, Super, Cmd, Shift).
+/// Used to add extra settle delay after Push-to-Talk key release so modifiers clear before paste.
+pub fn combo_has_modifiers(combo: str) -> bool {
+    split_keycaps(combo).len() > 1u64
+}
+
 /// Generates a standard `~/.config/hypr/hyprland.conf` binding for the chosen combo & mode.
 pub fn hyprland_conf_snippet(combo: str, mode: voxblu.config.TriggerMode) -> str {
     let (mods, key) = hypr_mods(combo)
     let m_part = if mods.is_empty() { "" } else { mods }
     match mode {
-        .Toggle => "bind = ${m_part}, ${key}, exec, voxblu toggle --launch"
-        .PushToTalk => "bind  = ${m_part}, ${key}, exec, voxblu start\nbindr = ${m_part}, ${key}, exec, voxblu stop"
+        .Toggle => "bind = ${m_part}, ${key}, exec, voxblu-ctl toggle --launch"
+        .PushToTalk => "bind  = ${m_part}, ${key}, exec, voxblu-ctl start\nbindr = ${m_part}, ${key}, exec, voxblu-ctl stop"
     }
 }
 
@@ -249,8 +255,8 @@ priv fn hypr_lua_combo(combo: str) -> str {
 pub fn hyprland_lua_snippet(combo: str, mode: voxblu.config.TriggerMode) -> str {
     let keys = hypr_lua_combo(combo)
     match mode {
-        .Toggle => "hl.bind(\"${keys}\", hl.dsp.exec_cmd(\"voxblu toggle --launch\"), { description = \"VoxBlu toggle\" })"
-        .PushToTalk => "hl.bind(\"${keys}\", hl.dsp.exec_cmd(\"voxblu start\"), { description = \"VoxBlu start\" })\nhl.bind(\"${keys}\", hl.dsp.exec_cmd(\"voxblu stop\"), { release = true, ignore_mods = true, transparent = true, non_consuming = true, description = \"VoxBlu stop\" })"
+        .Toggle => "hl.bind(\"${keys}\", hl.dsp.exec_cmd(\"voxblu-ctl toggle --launch\"), { description = \"VoxBlu toggle\" })"
+        .PushToTalk => "hl.bind(\"${keys}\", hl.dsp.exec_cmd(\"voxblu-ctl start\"), { description = \"VoxBlu start\" })\nhl.bind(\"${keys}\", hl.dsp.exec_cmd(\"voxblu-ctl stop\"), { release = true, ignore_mods = true, transparent = true, non_consuming = true, description = \"VoxBlu stop\" })"
     }
 }
 
@@ -258,15 +264,15 @@ pub fn hyprland_lua_snippet(combo: str, mode: voxblu.config.TriggerMode) -> str 
 pub fn sway_snippet(combo: str, mode: voxblu.config.TriggerMode) -> str {
     let sc = sway_combo(combo)
     match mode {
-        .Toggle => "bindsym ${sc} exec voxblu toggle --launch"
-        .PushToTalk => "bindsym ${sc} exec voxblu start\nbindsym --release ${sc} exec voxblu stop"
+        .Toggle => "bindsym ${sc} exec voxblu-ctl toggle --launch"
+        .PushToTalk => "bindsym ${sc} exec voxblu-ctl start\nbindsym --release ${sc} exec voxblu-ctl stop"
     }
 }
 
 /// Generates a short CLI command hint for KDE/GNOME/X11 shortcut settings.
 pub fn command_snippet(mode: voxblu.config.TriggerMode) -> str {
     match mode {
-        .Toggle => "voxblu toggle --launch"
-        .PushToTalk => "Press: voxblu start   |   Release: voxblu stop"
+        .Toggle => "voxblu-ctl toggle --launch"
+        .PushToTalk => "Press: voxblu-ctl start   |   Release: voxblu-ctl stop"
     }
 }

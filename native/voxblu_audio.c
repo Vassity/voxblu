@@ -164,6 +164,7 @@ int voxblu_write_text_atomic(const char *path, const char *text) {
     snprintf(tmp, sizeof(tmp), "%s.tmp.%ld", path, (long)getpid());
     FILE *fp = fopen(tmp, "wb");
     if (!fp) return -1;
+    (void)fchmod(fileno(fp), 0600);
     size_t len = strlen(text);
     if (len > 0 && fwrite(text, 1, len, fp) != len) {
         fclose(fp);
