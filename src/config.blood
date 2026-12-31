@@ -52,6 +52,14 @@ pub enum OutputMode {
 pub enum TriggerMode {
     Toggle
     PushToTalk
+    HandsFree
+}
+
+@derive(Copy, Eq, Show)
+pub enum LiveTypingMode {
+    OnStop
+    LiveWords
+    LiveStream
 }
 
 @derive(Copy, Eq, Show)
@@ -76,6 +84,7 @@ pub struct Config {
     pub low_cpu: bool = false
     pub max_duration_secs: u32 = 120u32
     pub trigger_mode: voxblu.config.TriggerMode = .Toggle
+    pub live_typing: voxblu.config.LiveTypingMode = .OnStop
     pub hotkey: str = "Super+H"
     pub ptt_hotkey: str = "F9"
     pub cancel_hotkey: str = "Escape"
@@ -274,13 +283,47 @@ pub fn trigger_id(t: voxblu.config.TriggerMode) -> str {
     match t {
         .Toggle => "toggle"
         .PushToTalk => "push-to-talk"
+        .HandsFree => "hands-free"
+    }
+}
+
+pub fn trigger_short_label(t: voxblu.config.TriggerMode) -> str {
+    match t {
+        .Toggle => "Tap"
+        .PushToTalk => "Hold"
+        .HandsFree => "Auto"
     }
 }
 
 pub fn parse_trigger(s: str) -> voxblu.config.TriggerMode {
     match s.trim() {
         "push-to-talk" => .PushToTalk
+        "hands-free" => .HandsFree
         _ => .Toggle
+    }
+}
+
+pub fn live_typing_id(m: voxblu.config.LiveTypingMode) -> str {
+    match m {
+        .OnStop => "on-stop"
+        .LiveWords => "live-words"
+        .LiveStream => "live-stream"
+    }
+}
+
+pub fn live_typing_label(m: voxblu.config.LiveTypingMode) -> str {
+    match m {
+        .OnStop => "On Stop"
+        .LiveWords => "Live Words"
+        .LiveStream => "Live Stream"
+    }
+}
+
+pub fn parse_live_typing(s: str) -> voxblu.config.LiveTypingMode {
+    match s.trim() {
+        "live-words" => .LiveWords
+        "live-stream" => .LiveStream
+        _ => .OnStop
     }
 }
 
@@ -365,6 +408,7 @@ pub fn Config.to_toml(c: voxblu.config.Config) -> str {
         "low_cpu = ${if c.low_cpu { "true" } else { "false" }}",
         "max_duration_secs = ${c.max_duration_secs}",
         "trigger_mode = \"${trigger_id(c.trigger_mode)}\"",
+        "live_typing = \"${live_typing_id(c.live_typing)}\"",
         "hotkey = \"${esc(c.hotkey)}\"",
         "ptt_hotkey = \"${esc(c.ptt_hotkey)}\"",
         "cancel_hotkey = \"${esc(c.cancel_hotkey)}\"",
@@ -465,6 +509,7 @@ pub fn Config.from_toml(text: str) -> voxblu.config.Config {
                 }
             }
             "trigger_mode" => c.trigger_mode = parse_trigger(unesc(val))
+            "live_typing" => c.live_typing = parse_live_typing(unesc(val))
             "hotkey" => {
                 let hk = unesc(val).trim()
                 if !hk.is_empty() { c.hotkey = hk.clone() }

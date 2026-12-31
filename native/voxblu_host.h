@@ -65,6 +65,7 @@ int voxblu_output_text(const char *text,
                        int32_t auto_enter,
                        char *status_out,
                        size_t status_cap);
+int voxblu_live_diff_type(int32_t backspaces, const char *text_to_type);
 
 /* ---- IPC control socket & state file ---- */
 int voxblu_ipc_listen(void);

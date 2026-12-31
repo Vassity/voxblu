@@ -17,7 +17,8 @@ test "config TOML round-trip preserves all user choices" {
         beam_width: 1u32
         low_cpu: true
         max_duration_secs: 90u32
-        trigger_mode: .PushToTalk
+        trigger_mode: .HandsFree
+        live_typing: .LiveStream
         hotkey: "Ctrl+Space"
         ptt_hotkey: "F8"
         cancel_hotkey: "F12"
@@ -73,7 +74,8 @@ test "config TOML round-trip preserves all user choices" {
     assert got.beam_width == 1u32
     assert got.low_cpu
     assert got.max_duration_secs == 90u32
-    assert got.trigger_mode == .PushToTalk
+    assert got.trigger_mode == .HandsFree
+    assert got.live_typing == .LiveStream
     assert got.hotkey == "Ctrl+Space"
     assert got.ptt_hotkey == "F8"
     assert got.cancel_hotkey == "F12"
@@ -308,6 +310,41 @@ test "hotkey formatter, matcher, and dynamic compositor snippets" {
     let sway = voxblu.hotkey.sway_snippet("Super+Space", .Toggle)
     assert sway.contains("$$mod+space")
     assert sway.contains("voxblu-ctl toggle --launch")
+    // Hands-Free uses toggle semantics in compositor snippets
+    let hf_conf = voxblu.hotkey.hyprland_conf_snippet("F9", .HandsFree)
+    assert hf_conf.contains("voxblu-ctl toggle --launch")
+    let hf_sway = voxblu.hotkey.sway_snippet("F9", .HandsFree)
+    assert hf_sway.contains("voxblu-ctl toggle --launch")
+}
+
+test "live diff computes minimal UTF-8 backspace and insert edits" {
+    let d1 = voxblu.state.compute_live_diff("hello", "hello world")
+    assert d1.backspaces == 0
+    assert d1.insert == " world"
+
+    let d2 = voxblu.state.compute_live_diff("hello wor", "hello world!")
+    assert d2.backspaces == 0
+    assert d2.insert == "ld!"
+
+    let d3 = voxblu.state.compute_live_diff("hello ther", "hello world")
+    assert d3.backspaces == 4
+    assert d3.insert == "world"
+
+    let d4 = voxblu.state.compute_live_diff("same text", "same text")
+    assert d4.backspaces == 0
+    assert d4.insert == ""
+
+    let d5 = voxblu.state.compute_live_diff("olá voc", "olá você")
+    assert d5.backspaces == 0
+    assert d5.insert == "ê"
+
+    let d6 = voxblu.state.compute_live_diff("olá você", "olá amigos")
+    assert d6.backspaces == 4
+    assert d6.insert == "amigos"
+
+    let d7 = voxblu.state.compute_live_diff("abc", "xyz")
+    assert d7.backspaces == 3
+    assert d7.insert == "xyz"
 }
 
 test "catalog marks a single recommended default pack with concise metadata" {

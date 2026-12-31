@@ -134,6 +134,8 @@ int main(void) {
     assert(voxblu_play_chime(0, 0, 0, "default") == 0);
     /* Ensure open_path rejects traversal */
     assert(voxblu_open_path("/tmp/../etc") == -1);
+    /* Ensure empty live diff is a clean no-op */
+    assert(voxblu_live_diff_type(0, "") == 0);
 
     printf("voxblu C shim tests: ALL PASSED (session=%s)\n", sess);
     return 0;

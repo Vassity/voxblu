@@ -27,6 +27,9 @@ Instead of typing into a chat box, editor, or terminal, press a hotkey, speak na
 - **Tiny binary + optional heavy engines:** Compiles to a **~5 MB native executable** linked against [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr) (~31–39 MB CPU packs across 75 languages) — **plus 1-click installable `sherpa-onnx v2.0.4` engines** (**Parakeet TDT 0.6B v3**, **Whisper Large v3 Turbo**, **Qwen3-ASR 0.6B**, **SenseVoice Small**, and **Moonshine Tiny EN**) with a CPU / CUDA provider toggle.
 - **Speed & Quality meters on every model:** Every pack and engine displays **5-pip Speed (`× RT`)**, **Quality (published WER/CER)**, and **RAM hints** — plus live measured latency (`ms · × RT`) on your own hardware in the Dashboard and History.
 - **Complete Handy-class speech-to-text workflow & deep customization:**
+  - **Live streaming dictation modes (`On Stop`, `Live Words`, `Live Stream`):** Watch words appear in real time as you speak — `Live Stream` computes minimal UTF-8 backspace/type diffs directly into your focused window (token-by-token on TinyASR, phrase-on-pause on ONNX engines), `Live Words` appends committed phrases with zero flicker, and `On Stop` pastes the full polished transcript when you finish.
+  - **3 trigger modes (`Toggle`, `Hold / PTT`, `Hands-Free`):** Tap once to start/stop, hold to talk, or go **Hands-Free** with automatic silence stop (`auto_stop_secs`, default `3s`).
+  - **Responsive layout at every screen size:** Fluidly adapts between full-screen (`228pt` sidebar), medium tiled splits (`168pt` rail), and narrow floating windows (`440×420` compact top pill navigation + stacked cards and tables) with zero letter-wrapping or overflow.
   - **Input & Output Device Selection:** Pick the exact **microphone** and **speaker/headphones** by friendly name across PipeWire/Pulse (incl. USB mics, Bluetooth headsets, and virtual sources like `Easy Effects Source`), macOS CoreAudio, and Windows (`waveIn`/`waveOut`) — with live **input gain** (`75%–250%`), **auto-stop on silence** (`Off`, `2s`, `3s`, `5s`, `8s`), and a **Test sound** button for playback chimes.
   - **Personalized Hotkey Builder:** Record shortcuts live *or* type any custom combination manually with clickable modifier chips (`Super`/`Cmd`, `Ctrl`, `Alt`, `Shift`) — supports `F1–F24`, punctuation (`;`, `` ` ``, `/`, …), `CapsLock`, `RightAlt`/`RightCtrl`, `Mouse4`/`Mouse5`, plus 4 independent slots (**Toggle**, **Hold/PTT**, **Cancel**, **Paste Last**).
   - **Clean, scannable Models browser:** Compact active-engine summary with language picker (works for both **TinyASR** *and* **Parakeet/Whisper/SenseVoice/Qwen3**!), filter tabs (`All`, `Installed`, `Pro`, `TinyASR`), live search, 2-column Pro engine cards, compact tabular TinyASR list, expandable **Specs** toggle, and configurable **CPU threads** (`Auto` / `2` / `4` / `6` / `8`).
@@ -56,7 +59,7 @@ Calm, customer-ready studio UI inspired by [Handy](https://github.com/cjpais/Han
 1. **Start** — Live Blu + waveform hero, **last paste status & live speed (`ms · × RT`)**, `X of 4 ready` setup checklist (showing friendly mic & speaker names), and recent transcripts.
 2. **Models** — Compact **Active Engine + Language picker** (works for TinyASR *and* Pro ONNX engines), **filter tabs (`All` / `Installed` / `Pro` / `TinyASR`) + search + Specs toggle**, **2-column Pro Engine cards** (`sherpa-onnx v2.0.4`, CUDA toggle, CPU threads), **scannable TinyASR table** with language badges & 5-pip Speed/Quality meters, and 3-column companion modules (`Silero VAD`, `TinyLID`, `TinyPar`).
 3. **Audio** — **24-bar segmented VU meter** with live 3-second dBFS test, **input gain** (`75%–250%`), **silence auto-stop**, **friendly Microphone & Speaker/Headphone selectors** (+ **Test sound** button), **4 chime styles + volume**, **targeted mute while recording**, and `Fast` / `Accurate` / **CPU threads** controls.
-4. **Hotkey** — **Paste method & clipboard handling** (`Smart`, `Ctrl+Sh+V`, `Shift+Ins`, `Type`, `Copy`, restore clipboard + delay cycle, **Auto-Enter**, trailing space, max duration), **Personalized Hotkey Builder** (4 slots: `Toggle` / `PTT` / `Cancel` / `Paste Last`, live recorder + manual custom chord editor + clickable modifier chips, `F1–F24`, punctuation, `RightAlt`/`CapsLock`), live **Test Area**, and auto-generated `voxblu-ctl` snippets (incl. cancel & paste-last).
+4. **Hotkey** — **Writing mode** (`On Stop`, `Live Words`, `Live Stream`), **Paste method & clipboard handling** (`Smart`, `Ctrl+Sh+V`, `Shift+Ins`, `Type`, `Copy`, restore clipboard + delay cycle, **Auto-Enter**, trailing space, max duration), **Trigger mode** (`Toggle`, `Hold / PTT`, `Hands-Free`), **Personalized Hotkey Builder** (4 slots: `Toggle` / `PTT` / `Cancel` / `Paste Last`, live recorder + manual custom chord editor + clickable modifier chips, `F1–F24`, punctuation, `RightAlt`/`CapsLock`), live **Test Area**, and auto-generated `voxblu-ctl` snippets (incl. cancel & paste-last).
 5. **Overlay** — 5 presets + `Hidden (None)` option, positions, sizes, opacity, live captions, and accent palette.
 6. **Dictionary** (with **Auto-capitalize** & local **Remove filler words** toggles) · **Post-Process** (Ollama / OpenAI / Groq presets, `${output}` prompt, off by default) · **History** (with measured latency) · **Settings** (**Updates**, Launch on login, Start hidden, **History retention limit**, **Config/Models folder openers**, **Copy diagnostics**, theme studio, About).
 
@@ -141,7 +144,7 @@ git clone https://github.com/Vassity/voxblu.git && cd voxblu
 ./scripts/build-tinyasr.sh
 blood test
 blood build voxblu.main -o build/voxblu
-cc -std=c23 -Wall -Wextra -O2 native/voxblu_ctl.c -o build/voxblu-ctl
+cc -std=c11 -Wall -Wextra -O2 native/voxblu_ctl.c -o build/voxblu-ctl
 ./build/voxblu --headless-smoke
 ```
 
@@ -151,7 +154,7 @@ Requires Xcode Command Line Tools 16.3+.
 git clone https://github.com/Vassity/voxblu.git && cd voxblu
 ./scripts/build-tinyasr.sh
 blood build voxblu.main -o build/voxblu
-cc -std=c23 -Wall -Wextra -O2 native/voxblu_ctl.c -o build/voxblu-ctl
+cc -std=c11 -Wall -Wextra -O2 native/voxblu_ctl.c -o build/voxblu-ctl
 ./build/voxblu --headless-smoke
 ```
 *(Grant Microphone permission, and Accessibility permission in System Settings → Privacy & Security for automatic `Cmd+V` paste.)*

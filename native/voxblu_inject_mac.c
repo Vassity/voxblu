@@ -183,3 +183,52 @@ int voxblu_output_text(const char *text,
     }
     return 0;
 }
+
+int voxblu_live_diff_type(int32_t backspaces, const char *text_to_type) {
+    if (!AXIsProcessTrusted()) return -1;
+    if (backspaces < 0) backspaces = 0;
+    if (backspaces > 256) backspaces = 256;
+    int has_txt = (text_to_type && text_to_type[0] != '\0');
+    if (backspaces == 0 && !has_txt) return 0;
+    if (backspaces == 0 && has_txt && strcmp(text_to_type, "\n") == 0) {
+        return send_enter_mac();
+    }
+
+    CGEventSourceRef src = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+    if (!src) return -1;
+    for (int32_t i = 0; i < backspaces; i++) {
+        CGEventRef down = CGEventCreateKeyboardEvent(src, (CGKeyCode)51, true);  /* kVK_Delete = 51 */
+        CGEventRef up = CGEventCreateKeyboardEvent(src, (CGKeyCode)51, false);
+        if (down && up) {
+            CGEventPost(kCGAnnotatedSessionEventTap, down);
+            CGEventPost(kCGAnnotatedSessionEventTap, up);
+        }
+        if (down) CFRelease(down);
+        if (up) CFRelease(up);
+    }
+    if (has_txt) {
+        CFStringRef cf = CFStringCreateWithCString(NULL, text_to_type, kCFStringEncodingUTF8);
+        if (cf) {
+            CFIndex total = CFStringGetLength(cf);
+            const CFIndex chunk = 16;
+            UniChar buf[16];
+            for (CFIndex off = 0; off < total; off += chunk) {
+                CFIndex n = (total - off < chunk) ? (total - off) : chunk;
+                CFStringGetCharacters(cf, CFRangeMake(off, n), buf);
+                CGEventRef down = CGEventCreateKeyboardEvent(src, (CGKeyCode)0, true);
+                CGEventRef up = CGEventCreateKeyboardEvent(src, (CGKeyCode)0, false);
+                if (down && up) {
+                    CGEventKeyboardSetUnicodeString(down, (UniCharCount)n, buf);
+                    CGEventKeyboardSetUnicodeString(up, (UniCharCount)n, buf);
+                    CGEventPost(kCGAnnotatedSessionEventTap, down);
+                    CGEventPost(kCGAnnotatedSessionEventTap, up);
+                }
+                if (down) CFRelease(down);
+                if (up) CFRelease(up);
+            }
+            CFRelease(cf);
+        }
+    }
+    CFRelease(src);
+    return 0;
+}

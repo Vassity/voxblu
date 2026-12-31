@@ -339,3 +339,35 @@ pub fn plan_trigger(cur: voxblu.state.DictState, cmd: voxblu.state.TriggerCmd) -
         _ => .None
     }
 }
+
+/// Minimal UTF-8 prefix diff for incremental live typing (backspaces + new suffix).
+pub struct LiveDiff {
+    pub backspaces: i32
+    pub insert: str
+}
+
+pub fn compute_live_diff(emitted: str, desired: str) -> voxblu.state.LiveDiff {
+    let ep: u64 = 0u64
+    let dp: u64 = 0u64
+    while ep < emitted.len() && dp < desired.len() {
+        let ce = std.text.decode_char(emitted, ep)
+        let cd = std.text.decode_char(desired, dp)
+        let le = if ce.len > 0u64 { ce.len } else { 1u64 }
+        let ld = if cd.len > 0u64 { cd.len } else { 1u64 }
+        if le != ld || emitted[ep..(ep + le)] != desired[dp..(dp + ld)] {
+            break
+        }
+        ep += le
+        dp += ld
+    }
+    let backspaces: i32 = 0
+    let cur = ep
+    while cur < emitted.len() {
+        let ce = std.text.decode_char(emitted, cur)
+        let step = if ce.len > 0u64 { ce.len } else { 1u64 }
+        backspaces += 1
+        cur += step
+    }
+    let insert = if dp < desired.len() { desired[dp..desired.len()].clone() } else { "" }
+    LiveDiff { backspaces, insert }
+}

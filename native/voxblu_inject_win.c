@@ -159,3 +159,25 @@ int voxblu_output_text(const char *text,
     }
     return 0;
 }
+
+int voxblu_live_diff_type(int32_t backspaces, const char *text_to_type) {
+    if (backspaces < 0) backspaces = 0;
+    if (backspaces > 256) backspaces = 256;
+    int has_txt = (text_to_type && text_to_type[0] != '\0');
+    if (backspaces == 0 && !has_txt) return 0;
+    if (backspaces == 0 && has_txt && strcmp(text_to_type, "\n") == 0) {
+        send_enter_win();
+        return 0;
+    }
+    for (int32_t i = 0; i < backspaces; i++) {
+        INPUT in[2];
+        memset(in, 0, sizeof(in));
+        in[0].type = INPUT_KEYBOARD; in[0].ki.wVk = VK_BACK;
+        in[1].type = INPUT_KEYBOARD; in[1].ki.wVk = VK_BACK; in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+        SendInput(2, in, sizeof(INPUT));
+    }
+    if (has_txt) {
+        send_unicode_text(text_to_type);
+    }
+    return 0;
+}

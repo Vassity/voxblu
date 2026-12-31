@@ -475,3 +475,75 @@ int voxblu_output_text(const char *text,
     }
     return 0;
 }
+
+/* Incremental real-time typing helper for Live Words / Live Stream dictation.
+ * Applies `backspaces` deletions and types `text_to_type` atomically without touching the clipboard. */
+int voxblu_live_diff_type(int32_t backspaces, const char *text_to_type) {
+    if (backspaces < 0) backspaces = 0;
+    if (backspaces > 256) backspaces = 256;
+    int has_txt = (text_to_type && text_to_type[0] != '\0');
+    if (backspaces == 0 && !has_txt) return 0;
+    if (backspaces == 0 && has_txt && strcmp(text_to_type, "\n") == 0) {
+        return send_enter_key();
+    }
+
+    if (is_wayland()) {
+        if (voxblu_env_has_tool("wtype")) {
+            /* Max: 1 (wtype) + 8 (-m mods) + 2*256 (-k BackSpace) + 2 (-- text) + 1 (NULL) */
+            char *argv[528];
+            int ac = 0;
+            argv[ac++] = "wtype";
+            argv[ac++] = "-m"; argv[ac++] = "alt";
+            argv[ac++] = "-m"; argv[ac++] = "logo";
+            argv[ac++] = "-m"; argv[ac++] = "ctrl";
+            argv[ac++] = "-m"; argv[ac++] = "shift";
+            for (int32_t i = 0; i < backspaces; i++) {
+                argv[ac++] = "-k";
+                argv[ac++] = "BackSpace";
+            }
+            if (has_txt) {
+                argv[ac++] = "--";
+                argv[ac++] = (char *)text_to_type;
+            }
+            argv[ac] = NULL;
+            return run_argv_quiet(argv);
+        }
+        if (voxblu_env_has_tool("ydotool")) {
+            int rc = 0;
+            if (backspaces > 0) {
+                char *argv[520];
+                int ac = 0;
+                argv[ac++] = "ydotool";
+                argv[ac++] = "key";
+                for (int32_t i = 0; i < backspaces; i++) {
+                    argv[ac++] = "14:1";
+                    argv[ac++] = "14:0";
+                }
+                argv[ac] = NULL;
+                rc = run_argv_quiet(argv);
+            }
+            if (has_txt) {
+                char *targv[] = { "ydotool", "type", "--key-delay", "0", "--", (char *)text_to_type, NULL };
+                if (run_argv_quiet(targv) != 0) rc = -1;
+            }
+            return rc;
+        }
+        return -1;
+    }
+
+    if (voxblu_env_has_tool("xdotool")) {
+        int rc = 0;
+        if (backspaces > 0) {
+            char rep[16];
+            snprintf(rep, sizeof(rep), "%d", (int)backspaces);
+            char *bargv[] = { "xdotool", "key", "--clearmodifiers", "--repeat", rep, "--delay", "0", "BackSpace", NULL };
+            rc = run_argv_quiet(bargv);
+        }
+        if (has_txt) {
+            char *targv[] = { "xdotool", "type", "--clearmodifiers", "--delay", "0", "--", (char *)text_to_type, NULL };
+            if (run_argv_quiet(targv) != 0) rc = -1;
+        }
+        return rc;
+    }
+    return -1;
+}

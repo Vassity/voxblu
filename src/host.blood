@@ -85,6 +85,7 @@ pub extern service Host {
         auto_enter: i32,
         mut status_out: [u8]
     ) -> i32 = "voxblu_output_text"
+    fn live_diff_type(backspaces: i32, text: std.ffi.CStr) -> i32 = "voxblu_live_diff_type"
 
     // IPC
     fn ipc_listen() -> i32 = "voxblu_ipc_listen"
@@ -386,6 +387,14 @@ pub fn output_text(
             mut sbuf,
         )
         (rc == 0, cbuf_to_str(sbuf))
+    }
+}
+
+pub fn live_diff_type(backspaces: i32, text: str) -> bool needs { voxblu.host.Host } {
+    if backspaces <= 0 && text.is_empty() { return true }
+    provide { std.mem.Arena } {
+        let .Ok(ct) = try { std.ffi.CStr.from_str(text)? } else { return false }
+        voxblu.host.Host.live_diff_type(backspaces, ct) == 0
     }
 }
 

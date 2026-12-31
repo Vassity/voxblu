@@ -97,6 +97,14 @@
       </div>
       <div class="grid">
         <article class="card">
+          <h3>Live Streaming Dictation</h3>
+          <p>Choose between <strong>On Stop</strong> (clean final paste), <strong>Live Words</strong> (zero-flicker phrase typing), and <strong>Live Stream</strong> (real-time word updates while you speak, like Antigravity). Pair with <strong>Toggle</strong>, <strong>Hold (PTT)</strong>, or <strong>Hands-Free</strong> silence auto-stop.</p>
+        </article>
+        <article class="card">
+          <h3>Responsive at Every Size</h3>
+          <p>Designed cleanly for full-screen monitors, half-screen tiled splits, and compact floating windows (down to <code>440×420</code>) — switching seamlessly from full sidebar to slim rail to a compact top-pill bar without cramped wrapping.</p>
+        </article>
+        <article class="card">
           <h3>Mic &amp; Speaker Selection</h3>
           <p>Choose exact input and output devices by friendly name across PipeWire/Pulse, CoreAudio, and Windows — including USB mics, Bluetooth headsets, and Easy Effects. Tune <strong>mic gain</strong>, <strong>silence auto-stop</strong>, and test either device live.</p>
         </article>
@@ -120,6 +128,10 @@
           <h3>Local Privacy &amp; Control</h3>
           <p>History retention limits, one-click Config &amp; Models folder buttons, zero-PII diagnostics copy, Midnight &amp; Warm Paper themes, and an opt-in GitHub release checker with zero telemetry.</p>
         </article>
+        <article class="card">
+          <h3>5 GPU Overlay Presets</h3>
+          <p>Native Vulkan, Metal, and D3D12 animations — Flowing Strands, Waveform Pill, Living Dots, Pulse Orb, and Radial HUD — driven by perceptual dBFS audio scaling and the live Blu state companion.</p>
+        </article>
       </div>
     </section>
 
@@ -141,8 +153,9 @@
         <div class="cfg-col">
           <h4>Hotkeys &amp; Output</h4>
           <ul>
-            <li>Live recorder + manual custom chord editor + mod chips</li>
-            <li>4 independent slots: Toggle, PTT, Cancel, Paste Last</li>
+            <li>Live Writing: <code>On Stop</code>, <code>Live Words</code> &amp; <code>Live Stream</code></li>
+            <li>Trigger modes: <code>Toggle</code>, <code>Hold (PTT)</code> &amp; <code>Hands-Free</code></li>
+            <li>4 shortcut slots + custom chord editor &amp; mod chips</li>
             <li><code>Smart</code>, <code>Ctrl+Sh+V</code>, <code>Shift+Ins</code>, <code>Type</code>, or <code>Copy</code></li>
             <li>Auto-Enter, paste delay &amp; clipboard restore timing</li>
           </ul>
@@ -252,13 +265,13 @@
 cd voxblu
 ./scripts/build-tinyasr.sh
 blood build voxblu.main -o build/voxblu
-cc -std=c23 -Wall -Wextra -O2 native/voxblu_ctl.c -o build/voxblu-ctl">Copy</button>
+cc -std=c11 -Wall -Wextra -O2 native/voxblu_ctl.c -o build/voxblu-ctl">Copy</button>
           </div>
           <pre><code>git clone https://github.com/Vassity/voxblu.git
 cd voxblu
 ./scripts/build-tinyasr.sh
 blood build voxblu.main -o build/voxblu
-cc -std=c23 -Wall -Wextra -O2 native/voxblu_ctl.c -o build/voxblu-ctl</code></pre>
+cc -std=c11 -Wall -Wextra -O2 native/voxblu_ctl.c -o build/voxblu-ctl</code></pre>
         </div>
 
         <div class="snip">

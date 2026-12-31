@@ -65,6 +65,9 @@ priv struct Runtime {
     pub preview_until_ms: i64 = 0i64
     pub auto_buf: Vec<f32> = []
     pub ext_pcm: Vec<f32> = []
+    pub live_emitted: str = ""
+    pub live_last_emit_ms: i64 = 0i64
+    pub ext_phrase_voice_seen: bool = false
     pub active_lang_resolved: str = "en"
     pub last_paste_status: str = ""
     pub last_transcript: str = ""
@@ -162,6 +165,9 @@ priv fn cancel_capture(mut rt: voxblu.Runtime) needs { voxblu.host.Host } {
     rt.test_in_app = false
     rt.last_trigger_ptt = false
     rt.speech_seen = false
+    rt.live_emitted = ""
+    rt.live_last_emit_ms = 0i64
+    rt.ext_phrase_voice_seen = false
     rt.dict_state = .Idle
     rt.status_note = "Cancelled"
     rt.status_banner = "Recording cancelled (nothing pasted)"
@@ -289,6 +295,9 @@ priv fn begin_capture(mut rt: voxblu.Runtime) -> bool needs { voxblu.host.Host }
     rt.rec_start_ms = now_ms
     rt.speech_seen = false
     rt.last_voice_ms = now_ms
+    rt.live_emitted = ""
+    rt.live_last_emit_ms = 0i64
+    rt.ext_phrase_voice_seen = false
     rt.preview_until_ms = 0i64
     rt.status_note = ""
 
@@ -374,6 +383,83 @@ priv fn flush_audio_into_asr(mut rt: voxblu.Runtime) needs { voxblu.host.Host } 
     } else if rt.dict_state is .Listening {
         let ev = rt.asr.push_audio(samples)
         rt.tb.apply_json(ev)
+    }
+}
+
+priv fn build_live_target(rt: voxblu.Runtime) -> str {
+    let raw = if rt.cfg.live_typing is .LiveStream {
+        rt.tb.display_text().trim().clone()
+    } else {
+        rt.tb.committed.trim().clone()
+    }
+    if raw.is_empty() { return "" }
+    let do_fillers = rt.cfg.strip_fillers && (rt.cfg.live_typing is .LiveWords)
+    voxblu.state.finalize_text_opts(raw, rt.cfg.replacements, false, rt.cfg.auto_capitalize, do_fillers)
+}
+
+priv fn sync_live_typing(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, now: i64) needs { voxblu.host.Host } {
+    if !(rt.dict_state is .Listening) { return }
+    if rt.cfg.live_typing is .OnStop { return }
+
+    if rt.cfg.active_engine != "tinyasr" {
+        // Phrase-on-pause streaming for offline sherpa-onnx engines
+        if rt.ext_phrase_voice_seen && rt.ext_pcm.len() >= 24000u64 && (now - rt.last_voice_ms) >= 750i64 {
+            let pcm = rt.ext_pcm.clone()
+            rt.ext_pcm.clear()
+            rt.ext_phrase_voice_seen = false
+            let rt_dir = voxblu.models.ext_runtime_dir()
+            let mdl_dir = voxblu.models.ext_model_dir(rt.cfg.active_engine)
+            if voxblu.host.ext_transcribe(
+                rt_dir,
+                rt.cfg.active_engine,
+                mdl_dir,
+                pcm,
+                if rt.cfg.auto_detect_lang { "auto" } else { rt.cfg.language },
+                rt.cfg.ext_gpu_provider,
+                rt.cfg.cpu_threads.to_i32(),
+            ) is .Ok((txt, ms)) {
+                let seg = voxblu.state.finalize_text_opts(txt, rt.cfg.replacements, false, rt.live_emitted.is_empty() && rt.cfg.auto_capitalize, rt.cfg.strip_fillers)
+                if !seg.is_empty() {
+                    let insert = if rt.live_emitted.is_empty() { seg.clone() } else { " ${seg}" }
+                    let ok = if rt.test_in_app {
+                        dm.test_pad = ui.TextField { value: "${rt.live_emitted}${insert}" }
+                        true
+                    } else {
+                        voxblu.host.live_diff_type(0, insert)
+                    }
+                    if ok {
+                        rt.live_emitted = "${rt.live_emitted}${insert}"
+                        rt.last_transcript = rt.live_emitted.clone()
+                        rt.last_transcribe_ms = if ms > 0i64 { ms } else { 1i64 }
+                        rt.last_paste_status = "Live phrase"
+                        rt.dirty_dash = true
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    let throttle_ms: i64 = if rt.cfg.live_typing is .LiveStream { 130i64 } else { 90i64 }
+    if now - rt.live_last_emit_ms < throttle_ms { return }
+    let desired = build_live_target(rt)
+    if desired.is_empty() || desired == rt.live_emitted { return }
+    rt.live_last_emit_ms = now
+
+    if rt.test_in_app {
+        dm.test_pad = ui.TextField { value: desired.clone() }
+        rt.live_emitted = desired.clone()
+        rt.last_transcript = desired.clone()
+        rt.hotkey_last_event = "Live writing: ${desired}"
+        rt.dirty_dash = true
+    } else {
+        let diff = voxblu.state.compute_live_diff(rt.live_emitted, desired)
+        if voxblu.host.live_diff_type(diff.backspaces, diff.insert) {
+            rt.live_emitted = desired.clone()
+            rt.last_transcript = desired.clone()
+            rt.last_paste_status = if rt.cfg.live_typing is .LiveStream { "Live streaming" } else { "Live typing" }
+            rt.dirty_dash = true
+        }
     }
 }
 
@@ -467,6 +553,9 @@ priv fn finish_capture(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel)
 
     let dur = voxblu.host.Host.now_ms() - rt.rec_start_ms
     let in_app_test = rt.test_in_app
+    let already_live = rt.live_emitted.clone()
+    rt.live_emitted = ""
+    rt.ext_phrase_voice_seen = false
     rt.test_in_app = false
     let raw_text = ""
     let lat_ms: i64 = 0i64
@@ -476,7 +565,7 @@ priv fn finish_capture(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel)
         model_id = rt.cfg.active_engine.clone()
         let pcm = rt.ext_pcm.clone()
         rt.ext_pcm.clear()
-        if pcm.is_empty() {
+        if pcm.is_empty() && already_live.is_empty() {
             rt.dict_state = .Idle
             rt.status_note = "No speech detected"
             rt.flash_until_ms = voxblu.host.Host.now_ms() + 1200i64
@@ -484,33 +573,48 @@ priv fn finish_capture(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel)
             rt.dirty_dash = true
             return
         }
-        let rt_dir = voxblu.models.ext_runtime_dir()
-        let mdl_dir = voxblu.models.ext_model_dir(rt.cfg.active_engine)
-        match voxblu.host.ext_transcribe(
-            rt_dir,
-            rt.cfg.active_engine,
-            mdl_dir,
-            pcm,
-            if rt.cfg.auto_detect_lang { "auto" } else { rt.cfg.language },
-            rt.cfg.ext_gpu_provider,
-            rt.cfg.cpu_threads.to_i32(),
-        ) {
-            .Ok((txt, ms)) => {
-                raw_text = txt
-                lat_ms = if ms > 0i64 { ms } else { 1i64 }
+        if !pcm.is_empty() && (already_live.is_empty() || pcm.len() >= 4800u64) {
+            let rt_dir = voxblu.models.ext_runtime_dir()
+            let mdl_dir = voxblu.models.ext_model_dir(rt.cfg.active_engine)
+            match voxblu.host.ext_transcribe(
+                rt_dir,
+                rt.cfg.active_engine,
+                mdl_dir,
+                pcm,
+                if rt.cfg.auto_detect_lang { "auto" } else { rt.cfg.language },
+                rt.cfg.ext_gpu_provider,
+                rt.cfg.cpu_threads.to_i32(),
+            ) {
+                .Ok((txt, ms)) => {
+                    raw_text = if already_live.is_empty() {
+                        txt
+                    } else {
+                        let tail = txt.trim()
+                        if tail.is_empty() { already_live.clone() } else { "${already_live} ${tail}" }
+                    }
+                    lat_ms = if ms > 0i64 { ms } else { 1i64 }
+                }
+                .Err(err) => {
+                    if !already_live.is_empty() {
+                        raw_text = already_live.clone()
+                        lat_ms = rt.last_transcribe_ms
+                    } else {
+                        rt.last_trigger_ptt = false
+                        rt.last_paste_status = "Engine error"
+                        rt.status_note = err.clone()
+                        rt.status_banner = "External engine error: ${err}"
+                        rt.dict_state = .Error
+                        rt.flash_until_ms = voxblu.host.Host.now_ms() + 3600i64
+                        voxblu.host.write_state("error")
+                        maybe_play_chime(rt, 3)
+                        rt.dirty_dash = true
+                        return
+                    }
+                }
             }
-            .Err(err) => {
-                rt.last_trigger_ptt = false
-                rt.last_paste_status = "Engine error"
-                rt.status_note = err.clone()
-                rt.status_banner = "External engine error: ${err}"
-                rt.dict_state = .Error
-                rt.flash_until_ms = voxblu.host.Host.now_ms() + 3600i64
-                voxblu.host.write_state("error")
-                maybe_play_chime(rt, 3)
-                rt.dirty_dash = true
-                return
-            }
+        } else {
+            raw_text = already_live.clone()
+            lat_ms = rt.last_transcribe_ms
         }
     } else {
         let t_asr0 = voxblu.host.Host.now_ms()
@@ -549,6 +653,62 @@ priv fn finish_capture(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel)
         rt.status_note = "No speech detected"
         rt.flash_until_ms = voxblu.host.Host.now_ms() + 1200i64
         voxblu.host.write_state("idle")
+        rt.dirty_dash = true
+        return
+    }
+
+    if !already_live.is_empty() {
+        // Apply only the final diff over text already typed live (zero duplication, no clipboard churn)
+        let clean_final = final_txt.trim().clone()
+        if in_app_test {
+            dm.test_pad = ui.TextField { value: clean_final.clone() }
+            rt.hotkey_last_event = "Live test OK: ${clean_final}"
+            if !rt.cfg.hotkey_tested {
+                rt.cfg.hotkey_tested = true
+                let _ = voxblu.config.save_config(rt.cfg)
+            }
+        } else {
+            let diff = voxblu.state.compute_live_diff(already_live, final_txt)
+            let _ = voxblu.host.live_diff_type(diff.backspaces, diff.insert)
+            if rt.cfg.auto_enter {
+                let _ = voxblu.host.live_diff_type(0, "\n")
+            }
+            if rt.hotkey_last_src == "Global IPC" && !rt.cfg.hotkey_tested {
+                rt.cfg.hotkey_tested = true
+                let _ = voxblu.config.save_config(rt.cfg)
+            }
+        }
+        let note = if rt.cfg.live_typing is .LiveStream { "Live streamed" } else { "Live typed" }
+        rt.last_trigger_ptt = false
+        rt.last_paste_status = note.clone()
+        rt.last_transcript = clean_final.clone()
+        rt.status_note = note.clone()
+        rt.status_banner = "${note}: ${clean_final}"
+        rt.dict_state = .Pasted
+        rt.flash_until_ms = voxblu.host.Host.now_ms() + 1200i64
+        voxblu.host.write_state("idle")
+        maybe_play_chime(rt, 2)
+
+        let entry = voxblu.history.Entry {
+            id: rt.next_hist_id
+            timestamp_ms: voxblu.host.Host.now_ms()
+            duration_ms: dur
+            transcribe_ms: lat_ms
+            language: rt.active_lang_resolved.clone()
+            model_id: model_id
+            output_mode: if in_app_test { "test-area" } else { voxblu.config.live_typing_id(rt.cfg.live_typing) }
+            text: clean_final
+        }
+        rt.next_hist_id += 1u64
+        if rt.cfg.save_history {
+            rt.history.push(move entry)
+            if rt.cfg.history_max_items > 0u32 && rt.history.len() > rt.cfg.history_max_items.to_u64() {
+                rt.history = voxblu.history.prune_entries(rt.history, rt.cfg.history_max_items)
+                let _ = voxblu.history.save_history(rt.history)
+            } else {
+                let _ = voxblu.history.append_history(true, rt.history[rt.history.len() - 1u64].clone())
+            }
+        }
         rt.dirty_dash = true
         return
     }
@@ -1054,7 +1214,11 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
             }
         }
         .SelectTriggerMode(ix) => {
-            rt.cfg.trigger_mode = if ix == 1u64 { .PushToTalk } else { .Toggle }
+            rt.cfg.trigger_mode = if ix == 1u64 { .PushToTalk } else if ix == 2u64 { .HandsFree } else { .Toggle }
+            let _ = voxblu.config.save_config(rt.cfg)
+        }
+        .SelectLiveTyping(ix) => {
+            rt.cfg.live_typing = if ix == 1u64 { .LiveWords } else if ix == 2u64 { .LiveStream } else { .OnStop }
             let _ = voxblu.config.save_config(rt.cfg)
         }
         .CyclePasteDelay => {
@@ -1396,18 +1560,23 @@ priv fn run_headless_smoke() -> u8 needs { std.sys.Stdio } {
         cfg.accent_theme = accents[thi % 5u64]
         let _pal = voxblu.ui.palette(cfg.app_theme, cfg.accent_theme, cfg.overlay_opacity)
 
-        // Render all 9 Dashboard tabs headlessly under both Midnight & Warm Paper themes
-        let ti: u64 = 0u64
-        while ti < 9u64 {
-            let dm = voxblu.ui.DashboardModel { tab: tabs[ti], cfg: cfg.clone() }
-            dm.input_devices.push(voxblu.host.AudioDevice { id: "default", label: "System Default" })
-            dm.output_devices.push(voxblu.host.AudioDevice { id: "default", label: "System Default" })
-            let dash_app = voxblu.DashApp { model: dm, pending: [] }
-            let dash_win = ui.Window.headless(voxblu.ui.ui_theme(cfg.app_theme))
-            let dash_sc = ui.Scene.open<voxblu.ui.Msg>(256u64, 1020.0, 700.0)
-            let _ = dash_sc.step_outline(dash_app, mut dash_win, ui.OutlineText {})
-            dash_sc.close()
-            ti += 1u64
+        // Render all 9 Dashboard tabs headlessly at wide (1020), medium (740), and narrow (460) widths
+        let widths: [f32; 3] = [1020.0, 740.0, 460.0]
+        let wi: u64 = 0u64
+        while wi < 3u64 {
+            let ti: u64 = 0u64
+            while ti < 9u64 {
+                let dm = voxblu.ui.DashboardModel { tab: tabs[ti], cfg: cfg.clone() }
+                dm.input_devices.push(voxblu.host.AudioDevice { id: "default", label: "System Default" })
+                dm.output_devices.push(voxblu.host.AudioDevice { id: "default", label: "System Default" })
+                let dash_app = voxblu.DashApp { model: dm, pending: [] }
+                let dash_win = ui.Window.headless(voxblu.ui.ui_theme(cfg.app_theme))
+                let dash_sc = ui.Scene.open<voxblu.ui.Msg>(256u64, widths[wi], 700.0)
+                let _ = dash_sc.step_outline(dash_app, mut dash_win, ui.OutlineText {})
+                dash_sc.close()
+                ti += 1u64
+            }
+            wi += 1u64
         }
 
         // Render all 5 overlay presets headlessly under both themes
@@ -1435,7 +1604,7 @@ priv fn run_headless_smoke() -> u8 needs { std.sys.Stdio } {
         }
         thi += 1u64
     }
-    std.sys.Stdio.eprintln("voxblu headless smoke: OK (9 tabs x 2 themes + 5 overlay presets x 2 themes rendered)")
+    std.sys.Stdio.eprintln("voxblu headless smoke: OK (9 tabs x 3 widths x 2 themes + 5 overlay presets x 2 themes rendered)")
     0u8
 }
 
@@ -1543,7 +1712,7 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
         700.0,
         "VoxBlu",
         voxblu.ui.ui_theme(rt.cfg.app_theme),
-        ui.SurfaceMode.Standard { start_hidden: !start_vis, min_w_pt: 880.0, min_h_pt: 580.0 },
+        ui.SurfaceMode.Standard { start_hidden: !start_vis, min_w_pt: 440.0, min_h_pt: 420.0 },
     )
     dash_app.model.fonts = voxblu.ui.register_fonts(mut dash_win)
     let dash_sc = ui.Scene.open<voxblu.ui.Msg>(512u64, 1020.0, 700.0)
@@ -1664,9 +1833,18 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
             rt.wave_ring = wbuf[0..wn].to_vec()
             if rt.meter.rms > 0.015 {
                 rt.speech_seen = true
+                rt.ext_phrase_voice_seen = true
                 rt.last_voice_ms = now
             }
-            if rt.cfg.auto_stop_secs > 0u32 && rt.speech_seen && (now - rt.last_voice_ms) >= rt.cfg.auto_stop_secs.to_i64() * 1000i64 {
+            sync_live_typing(mut rt, mut dash_app.model, now)
+            let eff_auto_stop = if rt.cfg.auto_stop_secs > 0u32 {
+                rt.cfg.auto_stop_secs
+            } else if rt.cfg.trigger_mode is .HandsFree {
+                3u32
+            } else {
+                0u32
+            }
+            if eff_auto_stop > 0u32 && rt.speech_seen && (now - rt.last_voice_ms) >= eff_auto_stop.to_i64() * 1000i64 {
                 finish_capture(mut rt, mut dash_app.model)
             } else if now - rt.rec_start_ms > rt.cfg.max_duration_secs.to_i64() * 1000i64 {
                 finish_capture(mut rt, mut dash_app.model)
@@ -1840,6 +2018,9 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
                     rt.dirty_dash = true
                 } else {
                     let _ = ui.engine.route_event_step(mut dash_win, ev, mut dash_sc, mut dash_app)
+                    if ev.kind == ui.engine.EV_RESIZE {
+                        dash_sc.invalidate()
+                    }
                     rt.dirty_dash = true
                 }
                 ei += 1u64
