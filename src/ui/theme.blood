@@ -1,14 +1,109 @@
-/// VoxBlu v2 design tokens inspired by VoiceStudio's neutral obsidian & zinc surfaces.
-/// Preserves all 5 switchable overlay accent palettes and full Dark/Light support.
+/// VoxBlu v2.5 design tokens: Midnight Velvet (dark) & Warm Paper (light).
+/// Inspired by Linear, Raycast, Wispr Flow, Bear, Craft, and Monologue — zero violet.
 namespace voxblu.ui
+
+/// Resolved font face slots (initialized to built-in `ui.FACE_*` defaults and upgraded
+/// safely per-slot via `register_fonts` when matching static system fonts exist).
+@derive(Copy, Eq)
+pub struct FontSlots {
+    pub ui_reg: u8 = 0u8     // ui.FACE_REGULAR
+    pub ui_med: u8 = 1u8     // ui.FACE_MEDIUM
+    pub ui_semi: u8 = 2u8    // ui.FACE_SEMIBOLD
+    pub ui_bold: u8 = 3u8    // ui.FACE_BOLD
+    pub display: u8 = 3u8    // ui.FACE_BOLD
+    pub mono: u8 = 4u8       // ui.FACE_MONO
+    pub tab_mono: u8 = 6u8   // ui.FACE_TABULAR_MONO
+}
+
+priv const SLOT_UI_REG: u8 = 16u8
+priv const SLOT_UI_MED: u8 = 17u8
+priv const SLOT_UI_SEMI: u8 = 18u8
+priv const SLOT_UI_BOLD: u8 = 19u8
+priv const SLOT_DISPLAY: u8 = 20u8
+priv const SLOT_MONO: u8 = 21u8
+
+/// Probes curated static-weight font families across Linux/macOS/Windows and locks the
+/// UI weights to one cohesive family so x-heights and metrics stay optically balanced.
+pub fn register_fonts(mut win: ui.Window) -> voxblu.ui.FontSlots needs { ui.WindowHost } {
+    let slots = voxblu.ui.FontSlots {}
+    if !win.is_open() { return slots }
+
+    let ui_candidates: [str; 9] = [
+        "Plus Jakarta Sans",
+        "Figtree",
+        "DM Sans",
+        "Nunito Sans",
+        "Inter",
+        "Open Sans",
+        "Avenir Next",
+        "Segoe UI",
+        "Noto Sans",
+    ]
+    let i: u64 = 0u64
+    while i < ui_candidates.len() {
+        let fam = ui_candidates[i]
+        if win.font(SLOT_UI_REG, fam, 0u8) {
+            slots.ui_reg = SLOT_UI_REG
+            slots.ui_med = if win.font(SLOT_UI_MED, fam, 1u8) { SLOT_UI_MED } else { SLOT_UI_REG }
+            slots.ui_semi = if win.font(SLOT_UI_SEMI, fam, 2u8) { SLOT_UI_SEMI } else { slots.ui_med }
+            slots.ui_bold = if win.font(SLOT_UI_BOLD, fam, 3u8) { SLOT_UI_BOLD } else { slots.ui_semi }
+            slots.display = slots.ui_bold
+            break
+        }
+        i += 1u64
+    }
+
+    let display_candidates: [str; 7] = [
+        "Fraunces",
+        "Plus Jakarta Sans",
+        "DM Sans",
+        "Figtree",
+        "iA Writer Quattro S",
+        "Avenir Next",
+        "Open Sans",
+    ]
+    let di: u64 = 0u64
+    while di < display_candidates.len() {
+        let dfam = display_candidates[di]
+        if win.font(SLOT_DISPLAY, dfam, 3u8) {
+            slots.display = SLOT_DISPLAY
+            break
+        }
+        di += 1u64
+    }
+
+    let mono_candidates: [str; 6] = [
+        "JetBrainsMono Nerd Font",
+        "JetBrains Mono",
+        "Cascadia Mono",
+        "SF Mono",
+        "Adwaita Mono",
+        "Liberation Mono",
+    ]
+    let mi: u64 = 0u64
+    while mi < mono_candidates.len() {
+        let mfam = mono_candidates[mi]
+        if win.font(SLOT_MONO, mfam, 0u8) {
+            slots.mono = SLOT_MONO
+            slots.tab_mono = SLOT_MONO
+            break
+        }
+        mi += 1u64
+    }
+    slots
+}
 
 @derive(Copy)
 pub struct Palette {
+    pub is_dark: bool
     pub bg: ui.Color
     pub sidebar: ui.Color
     pub header: ui.Color
     pub card: ui.Color
     pub card_alt: ui.Color
+    pub card_elev: ui.Color
+    pub hero_from: ui.Color
+    pub hero_to: ui.Color
     pub row_hover: ui.Color
     pub pill_bg: ui.Color
     pub pill_active: ui.Color
@@ -20,72 +115,124 @@ pub struct Palette {
     pub accent: ui.Color
     pub accent2: ui.Color
     pub accent_soft: ui.Color
+    pub on_accent: ui.Color
     pub ok: ui.Color
     pub warn: ui.Color
     pub err: ui.Color
+    pub polishing: ui.Color
     pub overlay_bg: ui.Color
     pub overlay_border: ui.Color
+    pub overlay_text: ui.Color
+    pub overlay_muted: ui.Color
+    pub shadow_alpha: f32
+}
+
+/// Theme-aware accent pair `(primary, highlight)` tuned for crisp contrast on both
+/// Midnight Velvet (dark) and Warm Paper (light). Zero violet/indigo.
+pub fn accent_pair_for(app_theme: voxblu.config.AppTheme, a: voxblu.config.AccentTheme) -> (ui.Color, ui.Color) {
+    match app_theme {
+        .Light => match a {
+            .ElectricBlue => (ui.Color.from_rgb(0x1B72CCu32, 1.0), ui.Color.from_rgb(0x0E94D8u32, 1.0))
+            .CyanPulse => (ui.Color.from_rgb(0x0F7E73u32, 1.0), ui.Color.from_rgb(0x1BA385u32, 1.0))
+            .BloodCoral => (ui.Color.from_rgb(0xC84642u32, 1.0), ui.Color.from_rgb(0xDC6B3Cu32, 1.0))
+            .Aurora => (ui.Color.from_rgb(0x1E8255u32, 1.0), ui.Color.from_rgb(0xBA7E16u32, 1.0))
+            .Mono => (ui.Color.from_rgb(0x23201Du32, 1.0), ui.Color.from_rgb(0x635C56u32, 1.0))
+        }
+        .Dark => match a {
+            .ElectricBlue => (ui.Color.from_rgb(0x3B9EFFu32, 1.0), ui.Color.from_rgb(0x88DAFFu32, 1.0))
+            .CyanPulse => (ui.Color.from_rgb(0x24C2B0u32, 1.0), ui.Color.from_rgb(0x7DECCBu32, 1.0))
+            .BloodCoral => (ui.Color.from_rgb(0xF2776Bu32, 1.0), ui.Color.from_rgb(0xFCB892u32, 1.0))
+            .Aurora => (ui.Color.from_rgb(0x45C88Cu32, 1.0), ui.Color.from_rgb(0xF4C96Bu32, 1.0))
+            .Mono => (ui.Color.from_rgb(0xF5F2EBu32, 1.0), ui.Color.from_rgb(0xBEB8AEu32, 1.0))
+        }
+    }
 }
 
 pub fn accent_pair(a: voxblu.config.AccentTheme) -> (ui.Color, ui.Color) {
-    match a {
-        .ElectricBlue => (ui.Color.from_rgb(0x3B82F6u32, 1.0), ui.Color.from_rgb(0x38D8FFu32, 1.0))
-        .CyanPulse => (ui.Color.from_rgb(0x06B6D4u32, 1.0), ui.Color.from_rgb(0x67E8F9u32, 1.0))
-        .BloodCoral => (ui.Color.from_rgb(0xFF4D5Au32, 1.0), ui.Color.from_rgb(0xFF9E80u32, 1.0))
-        .Aurora => (ui.Color.from_rgb(0x6366F1u32, 1.0), ui.Color.from_rgb(0x2DD4BFu32, 1.0))
-        .Mono => (ui.Color.from_rgb(0xE4E4E7u32, 1.0), ui.Color.from_rgb(0xA1A1AAu32, 1.0))
+    accent_pair_for(.Dark, a)
+}
+
+pub fn on_accent_color(app_theme: voxblu.config.AppTheme, a: voxblu.config.AccentTheme) -> ui.Color {
+    match app_theme {
+        .Light => ui.Color.from_rgb(0xFFFDF9u32, 1.0)
+        .Dark => match a {
+            .ElectricBlue => ui.Color.from_rgb(0x0B121Cu32, 1.0)
+            .CyanPulse => ui.Color.from_rgb(0x0A1816u32, 1.0)
+            .BloodCoral => ui.Color.from_rgb(0x1D0E0Du32, 1.0)
+            .Aurora => ui.Color.from_rgb(0x0C1A13u32, 1.0)
+            .Mono => ui.Color.from_rgb(0x141519u32, 1.0)
+        }
     }
 }
 
 pub fn palette(app_theme: voxblu.config.AppTheme, accent: voxblu.config.AccentTheme, opacity: f32) -> voxblu.ui.Palette {
-    let (a1, a2) = accent_pair(accent)
+    let (a1, a2) = accent_pair_for(app_theme, accent)
+    let on_a = on_accent_color(app_theme, accent)
     let op = std.num.clamp(opacity, 0.4, 1.0)
     match app_theme {
         .Light => Palette {
-            bg: ui.Color.from_rgb(0xFAFAFAu32, 1.0)
-            sidebar: ui.Color.from_rgb(0xF4F4F5u32, 1.0)
-            header: ui.Color.from_rgb(0xFAFAFAu32, 1.0)
-            card: ui.Color.from_rgb(0xFFFFFFu32, 1.0)
-            card_alt: ui.Color.from_rgb(0xF1F1F4u32, 1.0)
-            row_hover: ui.Color.from_rgb(0x000000u32, 0.04)
-            pill_bg: ui.Color.from_rgb(0x000000u32, 0.04)
-            pill_active: ui.Color.from_rgb(0xFFFFFFu32, 1.0)
-            border: ui.Color.from_rgb(0x000000u32, 0.08)
-            border_strong: ui.Color.from_rgb(0x000000u32, 0.14)
-            text: ui.Color.from_rgb(0x18181Bu32, 1.0)
-            muted: ui.Color.from_rgb(0x63636Au32, 1.0)
-            subtle: ui.Color.from_rgb(0x8E8E95u32, 1.0)
+            is_dark: false
+            bg: ui.Color.from_rgb(0xF7F3EBu32, 1.0)
+            sidebar: ui.Color.from_rgb(0xEFEAE0u32, 1.0)
+            header: ui.Color.from_rgb(0xF7F3EBu32, 1.0)
+            card: ui.Color.from_rgb(0xFFFDF9u32, 1.0)
+            card_alt: ui.Color.from_rgb(0xEBE5D9u32, 1.0)
+            card_elev: ui.Color.from_rgb(0xFFFFFFu32, 1.0)
+            hero_from: ui.Color.over_srgb(ui.Color.from_rgb(0xFFFDF9u32, 1.0), a1, 0.05)
+            hero_to: ui.Color.over_srgb(ui.Color.from_rgb(0xFBF7EEu32, 1.0), a2, 0.06)
+            row_hover: ui.Color.from_rgb(0x1E1B18u32, 0.045)
+            pill_bg: ui.Color.from_rgb(0x1E1B18u32, 0.05)
+            pill_active: ui.Color.from_rgb(0xFFFDF9u32, 1.0)
+            border: ui.Color.from_rgb(0x1E1B18u32, 0.09)
+            border_strong: ui.Color.from_rgb(0x1E1B18u32, 0.17)
+            text: ui.Color.from_rgb(0x1E1B18u32, 1.0)
+            muted: ui.Color.from_rgb(0x5E564Eu32, 1.0)
+            subtle: ui.Color.from_rgb(0x6E655Cu32, 1.0)
             accent: a1
             accent2: a2
             accent_soft: a1.with_alpha(0.11)
-            ok: ui.Color.from_rgb(0x16A34Au32, 1.0)
-            warn: ui.Color.from_rgb(0xD97706u32, 1.0)
-            err: ui.Color.from_rgb(0xDC2626u32, 1.0)
-            overlay_bg: ui.Color.from_rgb(0x0B0B0Eu32, op)
-            overlay_border: a1.with_alpha(0.38)
+            on_accent: on_a
+            ok: ui.Color.from_rgb(0x168A62u32, 1.0)
+            warn: ui.Color.from_rgb(0xB87314u32, 1.0)
+            err: ui.Color.from_rgb(0xC93D45u32, 1.0)
+            polishing: ui.Color.from_rgb(0x9A5D06u32, 1.0)
+            overlay_bg: ui.Color.from_rgb(0xFFFDF8u32, op)
+            overlay_border: a1.with_alpha(0.42)
+            overlay_text: ui.Color.from_rgb(0x1E1B18u32, 0.96)
+            overlay_muted: ui.Color.from_rgb(0x5E564Eu32, 1.0)
+            shadow_alpha: 0.14
         }
         .Dark => Palette {
-            bg: ui.Color.from_rgb(0x0A0A0Bu32, 1.0)
-            sidebar: ui.Color.from_rgb(0x0E0E10u32, 1.0)
-            header: ui.Color.from_rgb(0x0C0C0Eu32, 1.0)
-            card: ui.Color.from_rgb(0x121215u32, 1.0)
-            card_alt: ui.Color.from_rgb(0x1A1A1Eu32, 1.0)
-            row_hover: ui.Color.from_rgb(0xFFFFFFu32, 0.04)
-            pill_bg: ui.Color.from_rgb(0xFFFFFFu32, 0.05)
-            pill_active: ui.Color.from_rgb(0xFFFFFFu32, 0.09)
-            border: ui.Color.from_rgb(0xFFFFFFu32, 0.07)
-            border_strong: ui.Color.from_rgb(0xFFFFFFu32, 0.13)
-            text: ui.Color.from_rgb(0xF4F4F5u32, 1.0)
-            muted: ui.Color.from_rgb(0x909098u32, 1.0)
-            subtle: ui.Color.from_rgb(0x686870u32, 1.0)
+            is_dark: true
+            bg: ui.Color.from_rgb(0x111216u32, 1.0)
+            sidebar: ui.Color.from_rgb(0x16171Cu32, 1.0)
+            header: ui.Color.from_rgb(0x111216u32, 1.0)
+            card: ui.Color.from_rgb(0x1B1C22u32, 1.0)
+            card_alt: ui.Color.from_rgb(0x23252Du32, 1.0)
+            card_elev: ui.Color.from_rgb(0x272A33u32, 1.0)
+            hero_from: ui.Color.over_srgb(ui.Color.from_rgb(0x1B1C22u32, 1.0), a1, 0.08)
+            hero_to: ui.Color.over_srgb(ui.Color.from_rgb(0x181920u32, 1.0), a2, 0.06)
+            row_hover: ui.Color.from_rgb(0xFFF8EEu32, 0.045)
+            pill_bg: ui.Color.from_rgb(0xFFF8EEu32, 0.055)
+            pill_active: ui.Color.from_rgb(0xFFF8EEu32, 0.10)
+            border: ui.Color.from_rgb(0xFFF8EEu32, 0.08)
+            border_strong: ui.Color.from_rgb(0xFFF8EEu32, 0.16)
+            text: ui.Color.from_rgb(0xF5F2EBu32, 1.0)
+            muted: ui.Color.from_rgb(0xA8A4ABu32, 1.0)
+            subtle: ui.Color.from_rgb(0x88838Cu32, 1.0)
             accent: a1
             accent2: a2
-            accent_soft: a1.with_alpha(0.14)
-            ok: ui.Color.from_rgb(0x34D399u32, 1.0)
-            warn: ui.Color.from_rgb(0xFBBF24u32, 1.0)
-            err: ui.Color.from_rgb(0xFB414Au32, 1.0)
-            overlay_bg: ui.Color.from_rgb(0x0A0A0Du32, op)
-            overlay_border: a1.with_alpha(0.36)
+            accent_soft: a1.with_alpha(0.15)
+            on_accent: on_a
+            ok: ui.Color.from_rgb(0x4CD4A0u32, 1.0)
+            warn: ui.Color.from_rgb(0xF4C16Au32, 1.0)
+            err: ui.Color.from_rgb(0xF27078u32, 1.0)
+            polishing: ui.Color.from_rgb(0xF4C16Au32, 1.0)
+            overlay_bg: ui.Color.from_rgb(0x14161Du32, op)
+            overlay_border: a1.with_alpha(0.42)
+            overlay_text: ui.Color.from_rgb(0xF5F2EBu32, 0.96)
+            overlay_muted: ui.Color.from_rgb(0xA8A4ABu32, 1.0)
+            shadow_alpha: 0.34
         }
     }
 }
@@ -102,8 +249,22 @@ pub fn state_accent(p: voxblu.ui.Palette, st: voxblu.state.DictState) -> (ui.Col
         .Idle => (p.muted, p.border_strong)
         .Detecting => (p.accent2, p.accent)
         .Listening => (p.accent, p.accent2)
-        .Polishing => (ui.Color.from_rgb(0xA78BFAu32, 1.0), p.accent2)
+        .Polishing => (p.polishing, p.accent2)
         .Pasted => (p.ok, p.accent2)
         .Error => (p.err, p.warn)
     }
+}
+
+/// Computes relative luminance of an `ui.Color` (which stores linear RGBA channels).
+pub fn rel_luminance(c: ui.Color) -> f32 {
+    0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+}
+
+/// WCAG contrast ratio between two `ui.Color` values.
+pub fn contrast_ratio(a: ui.Color, b: ui.Color) -> f32 {
+    let la = rel_luminance(a)
+    let lb = rel_luminance(b)
+    let hi = std.num.max(la, lb)
+    let lo = std.num.min(la, lb)
+    (hi + 0.05) / (lo + 0.05)
 }

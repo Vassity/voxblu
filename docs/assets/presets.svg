@@ -1,99 +1,115 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" role="img" aria-label="VoxBlu 5 overlay animation presets">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 450" width="1200" height="450" role="img" aria-label="VoxBlu 5 overlay animation presets and accent palettes">
   <defs>
     <linearGradient id="pbg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#070C17"/>
-      <stop offset="100%" stop-color="#0A1120"/>
+      <stop offset="0%" stop-color="#111216"/>
+      <stop offset="100%" stop-color="#15161B"/>
     </linearGradient>
     <linearGradient id="waveG" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#3B82F6"/>
-      <stop offset="50%" stop-color="#38D8FF"/>
-      <stop offset="100%" stop-color="#60A5FA"/>
+      <stop offset="0%" stop-color="#3B9EFF"/>
+      <stop offset="50%" stop-color="#88DAFF"/>
+      <stop offset="100%" stop-color="#3B9EFF"/>
     </linearGradient>
   </defs>
 
-  <rect width="1200" height="430" rx="20" fill="url(#pbg)" stroke="#1E2D4A" stroke-width="1.5"/>
-  <text x="48" y="54" fill="#F1F5F9" font-family="ui-sans-serif, system-ui, sans-serif" font-size="24" font-weight="700">5 GPU Overlay Presets — Inspired by Voxtype, Upgraded for VoxBlu</text>
-  <text x="48" y="80" fill="#8A9BB8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14">Wayland zwlr_layer_shell_v1 · Click-through · Zero focus steal · Shared renderer for Dashboard previews &amp; live HUD</text>
+  <rect width="1200" height="450" rx="22" fill="url(#pbg)" stroke="#FFF8EE" stroke-opacity="0.12" stroke-width="1.5"/>
+  <text x="48" y="54" fill="#F5F2EB" font-family="Fraunces, Georgia, serif" font-size="26" font-weight="600">5 GPU Overlay Presets &amp; Blu Companion</text>
+  <text x="48" y="80" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif" font-size="14">Midnight &amp; Warm Paper themes · Click-through layer-shell HUD · Shared renderer with Dashboard previews</text>
 
-  <!-- Row 1: 3 cards -->
+  <!-- Row 1: 3 pill cards with mini Blu mascot -->
   <!-- Card 1: Waveform Pill -->
   <g transform="translate(48, 108)">
-    <rect width="352" height="126" rx="14" fill="#101828" stroke="#223254"/>
-    <rect x="44" y="22" width="264" height="54" rx="27" fill="#090E1A" stroke="#3B82F6" stroke-opacity="0.55" stroke-width="1.5"/>
-    <g stroke="url(#waveG)" stroke-linecap="round" stroke-width="3.5">
-      <line x1="78" y1="45" x2="78" y2="53"/>
-      <line x1="90" y1="40" x2="90" y2="58"/>
-      <line x1="102" y1="34" x2="102" y2="64"/>
-      <line x1="114" y1="43" x2="114" y2="55"/>
-      <line x1="126" y1="31" x2="126" y2="67"/>
-      <line x1="138" y1="38" x2="138" y2="60"/>
-      <line x1="150" y1="30" x2="150" y2="68"/>
-      <line x1="162" y1="37" x2="162" y2="61"/>
-      <line x1="174" y1="29" x2="174" y2="69"/>
-      <line x1="186" y1="36" x2="186" y2="62"/>
-      <line x1="198" y1="33" x2="198" y2="65"/>
-      <line x1="210" y1="42" x2="210" y2="56"/>
-      <line x1="222" y1="34" x2="222" y2="64"/>
-      <line x1="234" y1="39" x2="234" y2="59"/>
-      <line x1="246" y1="44" x2="246" y2="54"/>
-      <line x1="258" y1="38" x2="258" y2="60"/>
-      <line x1="270" y1="45" x2="270" y2="53"/>
+    <rect width="352" height="128" rx="16" fill="#1B1C22" stroke="#FFF8EE" stroke-opacity="0.10"/>
+    <rect x="28" y="22" width="296" height="56" rx="28" fill="#14161D" stroke="#3B9EFF" stroke-opacity="0.48" stroke-width="1.4"/>
+    <g transform="translate(58, 50)">
+      <rect x="-12" y="-9" width="24" height="18" rx="9" fill="#3B9EFF"/>
+      <line x1="-4" y1="-2" x2="-4" y2="1" stroke="#0B121C" stroke-width="2" stroke-linecap="round"/>
+      <line x1="4" y1="-2" x2="4" y2="1" stroke="#0B121C" stroke-width="2" stroke-linecap="round"/>
+      <path d="M-3 3 Q0 6 3 3" fill="none" stroke="#0B121C" stroke-width="1.5" stroke-linecap="round"/>
     </g>
-    <text x="20" y="106" fill="#E2E8F0" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="600">Waveform Pill</text>
-    <text x="332" y="106" text-anchor="end" fill="#64748B" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">dB envelope</text>
+    <g stroke="url(#waveG)" stroke-linecap="round" stroke-width="3.4">
+      <line x1="88" y1="46" x2="88" y2="54"/>
+      <line x1="100" y1="41" x2="100" y2="59"/>
+      <line x1="112" y1="35" x2="112" y2="65"/>
+      <line x1="124" y1="43" x2="124" y2="57"/>
+      <line x1="136" y1="32" x2="136" y2="68"/>
+      <line x1="148" y1="39" x2="148" y2="61"/>
+      <line x1="160" y1="31" x2="160" y2="69"/>
+      <line x1="172" y1="38" x2="172" y2="62"/>
+      <line x1="184" y1="30" x2="184" y2="70"/>
+      <line x1="196" y1="37" x2="196" y2="63"/>
+      <line x1="208" y1="34" x2="208" y2="66"/>
+      <line x1="220" y1="42" x2="220" y2="58"/>
+      <line x1="232" y1="35" x2="232" y2="65"/>
+      <line x1="244" y1="40" x2="244" y2="60"/>
+      <line x1="256" y1="44" x2="256" y2="56"/>
+      <line x1="268" y1="39" x2="268" y2="61"/>
+      <line x1="280" y1="45" x2="280" y2="55"/>
+    </g>
+    <text x="20" y="108" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="14" font-weight="600">Waveform Pill</text>
+    <text x="332" y="108" text-anchor="end" fill="#88838C" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12">44-bar dB envelope</text>
   </g>
 
   <!-- Card 2: Flowing Strands (Default) -->
   <g transform="translate(424, 108)">
-    <rect width="352" height="126" rx="14" fill="#101828" stroke="#3B82F6" stroke-width="1.8"/>
-    <rect x="44" y="22" width="264" height="54" rx="27" fill="#090E1A" stroke="#38D8FF" stroke-opacity="0.65" stroke-width="1.5"/>
-    <path d="M68 49 C112 24, 146 74, 176 49 C206 24, 240 74, 284 49" fill="none" stroke="#3B82F6" stroke-width="3.2" stroke-linecap="round"/>
-    <path d="M74 49 C118 68, 150 30, 180 49 C210 68, 242 30, 278 49" fill="none" stroke="#38D8FF" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
-    <path d="M84 49 C124 38, 154 60, 186 49 C218 38, 248 60, 268 49" fill="none" stroke="#93C5FD" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
-    <text x="20" y="106" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="600">Flowing Strands</text>
-    <rect x="272" y="90" width="60" height="22" rx="11" fill="#1D4ED8" fill-opacity="0.35" stroke="#3B82F6" stroke-opacity="0.6"/>
-    <text x="302" y="105" text-anchor="middle" fill="#93C5FD" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600">Default</text>
+    <rect width="352" height="128" rx="16" fill="#1B1C22" stroke="#3B9EFF" stroke-width="1.6"/>
+    <rect x="28" y="22" width="296" height="56" rx="28" fill="#14161D" stroke="#88DAFF" stroke-opacity="0.55" stroke-width="1.4"/>
+    <g transform="translate(58, 50)">
+      <rect x="-12" y="-9" width="24" height="18" rx="9" fill="#3B9EFF"/>
+      <line x1="-4" y1="-2" x2="-4" y2="1" stroke="#0B121C" stroke-width="2" stroke-linecap="round"/>
+      <line x1="4" y1="-2" x2="4" y2="1" stroke="#0B121C" stroke-width="2" stroke-linecap="round"/>
+      <path d="M-3 3 Q0 6 3 3" fill="none" stroke="#0B121C" stroke-width="1.5" stroke-linecap="round"/>
+    </g>
+    <path d="M88 50 C128 26, 160 74, 192 50 C222 26, 254 74, 298 50" fill="none" stroke="#3B9EFF" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M92 50 C132 68, 164 32, 196 50 C226 68, 258 32, 294 50" fill="none" stroke="#88DAFF" stroke-width="2.1" stroke-linecap="round" opacity="0.88"/>
+    <path d="M100 50 C140 38, 168 62, 200 50 C230 38, 258 62, 286 50" fill="none" stroke="#4CD4A0" stroke-width="1.5" stroke-linecap="round" opacity="0.6"/>
+    <text x="20" y="108" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="14" font-weight="600">Flowing Strands</text>
+    <rect x="270" y="92" width="62" height="22" rx="11" fill="#3B9EFF" fill-opacity="0.18" stroke="#3B9EFF" stroke-opacity="0.5"/>
+    <text x="301" y="107" text-anchor="middle" fill="#88DAFF" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11" font-weight="600">Default</text>
   </g>
 
   <!-- Card 3: Living Dots -->
   <g transform="translate(800, 108)">
-    <rect width="352" height="126" rx="14" fill="#101828" stroke="#223254"/>
-    <rect x="44" y="22" width="264" height="54" rx="27" fill="#090E1A" stroke="#38D8FF" stroke-opacity="0.5" stroke-width="1.5"/>
+    <rect width="352" height="128" rx="16" fill="#1B1C22" stroke="#FFF8EE" stroke-opacity="0.10"/>
+    <rect x="28" y="22" width="296" height="56" rx="28" fill="#14161D" stroke="#24C2B0" stroke-opacity="0.48" stroke-width="1.4"/>
+    <g transform="translate(58, 50)">
+      <rect x="-12" y="-9" width="24" height="18" rx="9" fill="#24C2B0"/>
+      <line x1="-4" y1="-2" x2="-4" y2="1" stroke="#0A1816" stroke-width="2" stroke-linecap="round"/>
+      <line x1="4" y1="-2" x2="4" y2="1" stroke="#0A1816" stroke-width="2" stroke-linecap="round"/>
+      <path d="M-3 3 Q0 6 3 3" fill="none" stroke="#0A1816" stroke-width="1.5" stroke-linecap="round"/>
+    </g>
     <g>
-      <rect x="108" y="42" width="10" height="14" rx="5" fill="#67E8F9" opacity="0.7"/>
-      <rect x="128" y="36" width="10" height="26" rx="5" fill="#38D8FF" opacity="0.85"/>
-      <rect x="148" y="31" width="10" height="36" rx="5" fill="#3B82F6"/>
-      <rect x="168" y="27" width="10" height="44" rx="5" fill="#60A5FA"/>
-      <rect x="188" y="31" width="10" height="36" rx="5" fill="#3B82F6"/>
-      <rect x="208" y="36" width="10" height="26" rx="5" fill="#38D8FF" opacity="0.85"/>
-      <rect x="228" y="42" width="10" height="14" rx="5" fill="#67E8F9" opacity="0.7"/>
+      <rect x="122" y="43" width="10" height="14" rx="5" fill="#7DECCB" opacity="0.72"/>
+      <rect x="142" y="37" width="10" height="26" rx="5" fill="#24C2B0" opacity="0.88"/>
+      <rect x="162" y="32" width="10" height="36" rx="5" fill="#24C2B0"/>
+      <rect x="182" y="28" width="10" height="44" rx="5" fill="#7DECCB"/>
+      <rect x="202" y="32" width="10" height="36" rx="5" fill="#24C2B0"/>
+      <rect x="222" y="37" width="10" height="26" rx="5" fill="#24C2B0" opacity="0.88"/>
+      <rect x="242" y="43" width="10" height="14" rx="5" fill="#7DECCB" opacity="0.72"/>
     </g>
-    <text x="20" y="106" fill="#E2E8F0" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="600">Living Dots</text>
-    <text x="332" y="106" text-anchor="end" fill="#64748B" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">center-out ripple</text>
+    <text x="20" y="108" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="14" font-weight="600">Living Dots</text>
+    <text x="332" y="108" text-anchor="end" fill="#88838C" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12">center-out ripple</text>
   </g>
 
-  <!-- Row 2: 2 wide cards -->
-  <!-- Card 4: Pulse Orb -->
+  <!-- Row 2: Orb & Radial -->
   <g transform="translate(48, 256)">
-    <rect width="540" height="114" rx="14" fill="#101828" stroke="#223254"/>
+    <rect width="540" height="114" rx="16" fill="#1B1C22" stroke="#FFF8EE" stroke-opacity="0.10"/>
     <g transform="translate(96, 57)">
-      <circle r="40" fill="#3B82F6" opacity="0.14"/>
-      <circle r="33" fill="#090E1A" stroke="#3B82F6" stroke-width="2.5"/>
-      <path d="M-22 18 A28 28 0 1 1 26 -12" fill="none" stroke="#38D8FF" stroke-width="2" stroke-linecap="round"/>
-      <circle cx="26" cy="-12" r="4" fill="#67E8F9"/>
-      <path d="M-18 0 C-9 -12, 9 12, 18 0" fill="none" stroke="#38D8FF" stroke-width="2.2" stroke-linecap="round"/>
+      <circle r="40" fill="#F2776B" opacity="0.14"/>
+      <circle r="33" fill="#14161D" stroke="#F2776B" stroke-width="2.5"/>
+      <path d="M-22 18 A28 28 0 1 1 26 -12" fill="none" stroke="#FCB892" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="26" cy="-12" r="4" fill="#FCB892"/>
+      <path d="M-18 0 C-9 -12, 9 12, 18 0" fill="none" stroke="#FCB892" stroke-width="2.2" stroke-linecap="round"/>
     </g>
-    <text x="164" y="50" fill="#E2E8F0" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="650">Pulse Orb</text>
-    <text x="164" y="74" fill="#8A9BB8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13">Concentric energy rings, orbiting pulse dot &amp; inner voice strand.</text>
+    <text x="164" y="50" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="16" font-weight="600">Pulse Orb</text>
+    <text x="164" y="74" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="13">Concentric rings, orbiting dot &amp; inner voice strand (shown in Coral).</text>
   </g>
 
-  <!-- Card 5: Radial HUD -->
   <g transform="translate(612, 256)">
-    <rect width="540" height="114" rx="14" fill="#101828" stroke="#223254"/>
+    <rect width="540" height="114" rx="16" fill="#1B1C22" stroke="#FFF8EE" stroke-opacity="0.10"/>
     <g transform="translate(96, 57)">
-      <circle r="41" fill="#090E1A" stroke="#223254"/>
-      <circle r="24" fill="none" stroke="#38D8FF" stroke-width="1.8" stroke-dasharray="18 8 10 8"/>
-      <g stroke="#3B82F6" stroke-width="2.2" stroke-linecap="round">
+      <circle r="41" fill="#14161D" stroke="#FFF8EE" stroke-opacity="0.12"/>
+      <circle r="24" fill="none" stroke="#F4C96B" stroke-width="1.8" stroke-dasharray="18 8 10 8"/>
+      <g stroke="#45C88C" stroke-width="2.2" stroke-linecap="round">
         <line x1="0" y1="-28" x2="0" y2="-39"/>
         <line x1="14" y1="-24" x2="18" y2="-31"/>
         <line x1="24" y1="-14" x2="34" y2="-20"/>
@@ -107,19 +123,26 @@
         <line x1="-24" y1="-14" x2="-33" y2="-19"/>
         <line x1="-14" y1="-24" x2="-19" y2="-32"/>
       </g>
-      <circle r="5" fill="#38D8FF"/>
+      <circle r="5" fill="#F4C96B"/>
     </g>
-    <text x="164" y="50" fill="#E2E8F0" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="650">Radial HUD</text>
-    <text x="164" y="74" fill="#8A9BB8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13">Rotating reticle ticks with 24 polar voice-reactive spoke bars.</text>
+    <text x="164" y="50" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="16" font-weight="600">Radial HUD</text>
+    <text x="164" y="74" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="13">Rotating reticle ticks with 24 polar voice spokes (shown in Matcha).</text>
   </g>
 
-  <!-- State bar -->
-  <g transform="translate(48, 386)" font-family="ui-monospace, monospace" font-size="12">
-    <circle cx="8" cy="8" r="5" fill="#3B82F6"/><text x="20" y="12" fill="#93C5FD">Listening</text>
-    <circle cx="130" cy="8" r="5" fill="#38D8FF"/><text x="142" y="12" fill="#67E8F9">Detecting (TinyLID)</text>
-    <circle cx="315" cy="8" r="5" fill="#A78BFA"/><text x="327" y="12" fill="#DDD6FE">Polishing (beam=4)</text>
-    <circle cx="505" cy="8" r="5" fill="#22C55E"/><text x="517" y="12" fill="#86EFAC">Pasted</text>
-    <circle cx="615" cy="8" r="5" fill="#F43F5E"/><text x="627" y="12" fill="#FDA4AF">Error</text>
-    <text x="1104" y="12" text-anchor="end" fill="#64748B">Vector preview · matches src/ui/visuals.blood</text>
+  <!-- State & Palette footer bar -->
+  <g transform="translate(48, 396)" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12">
+    <circle cx="8" cy="8" r="5" fill="#3B9EFF"/><text x="20" y="12" fill="#88DAFF">Listening</text>
+    <circle cx="128" cy="8" r="5" fill="#24C2B0"/><text x="140" y="12" fill="#7DECCB">Detecting</text>
+    <circle cx="248" cy="8" r="5" fill="#F4C16A"/><text x="260" y="12" fill="#F4C16A">Polishing (beam=4)</text>
+    <circle cx="430" cy="8" r="5" fill="#4CD4A0"/><text x="442" y="12" fill="#4CD4A0">Pasted</text>
+    <circle cx="524" cy="8" r="5" fill="#F27078"/><text x="536" y="12" fill="#F27078">Error</text>
+
+    <text x="892" y="12" text-anchor="end" fill="#88838C">Accents:</text>
+    <circle cx="916" cy="8" r="6" fill="#3B9EFF"/>
+    <circle cx="938" cy="8" r="6" fill="#24C2B0"/>
+    <circle cx="960" cy="8" r="6" fill="#F2776B"/>
+    <circle cx="982" cy="8" r="6" fill="#45C88C"/>
+    <circle cx="1004" cy="8" r="6" fill="#F5F2EB"/>
+    <text x="1104" y="12" text-anchor="end" fill="#88838C">Sky Blu · Seafoam · Coral · Matcha · Ink</text>
   </g>
 </svg>

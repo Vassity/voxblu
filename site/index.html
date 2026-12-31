@@ -1,110 +1,132 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-accent="blue">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>VoxBlu — Fast, Offline Speech-to-Text Built in Blood</title>
-  <meta name="description" content="Open-source offline speech-to-text dictation that types where you focus. Native Blood GPU app powered by Telegram TinyASR (~32 MB, 75 languages)." />
+  <title>VoxBlu — Calm, Fast Offline Voice Dictation</title>
+  <meta name="description" content="A 5.4 MB native GPU desktop dictation app powered by Telegram TinyASR (~32 MB, 75 languages). Warm, quiet, zero cloud, zero telemetry." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="nav">
-    <a class="brand" href="#top">
-      <span class="dot"></span>
-      <span>Vox<span class="blu">Blu</span></span>
+    <a class="brand" href="#top" aria-label="VoxBlu home">
+      <span class="brand-badge" aria-hidden="true">
+        <canvas id="brandBlu" width="60" height="60"></canvas>
+      </span>
+      <span class="brand-word">Vox<span class="blu">Blu</span></span>
     </a>
-    <nav class="links">
+    <nav class="links" aria-label="Primary">
       <a href="#features">Features</a>
       <a href="#models">Models</a>
       <a href="#install">Install</a>
       <a href="https://github.com/Vassity/voxblu" target="_blank" rel="noopener">GitHub</a>
+      <button class="theme-btn" id="themeToggle" type="button" aria-label="Switch between Midnight and Warm Paper theme">
+        <span id="themeIcon" aria-hidden="true">☾</span>
+        <span id="themeLabel">Midnight</span>
+      </button>
     </nav>
   </header>
 
   <main id="top">
     <section class="hero">
-      <div class="pill">Open Source · MIT · Blood 0.0.28 + TinyASR</div>
-      <h1>Speak naturally.<br />Type <span class="grad">anywhere.</span></h1>
+      <div class="eyebrow">
+        <span class="eyebrow-dot"></span>
+        <span>MIT Open Source · 5.4 MB Binary · 100% Local</span>
+      </div>
+      <h1>Speak naturally.<br />Type <em>anywhere.</em></h1>
       <p class="lead">
-        A 5 MB native GPU desktop dictation app that transcribes offline in 75 languages
-        and pastes straight into your focused chat or editor — no cloud, no GPU required, no voice cloning.
+        A quiet, tactile desktop dictation app built in Blood with Telegram TinyASR.
+        Transcribed offline in 75 languages and pasted right where your cursor rests — no cloud, no accounts, no GPU required.
       </p>
 
       <div class="cta-row">
-        <a class="btn primary" href="https://github.com/Vassity/voxblu" target="_blank" rel="noopener">View on GitHub</a>
-        <a class="btn ghost" href="#install">Quick Install</a>
+        <a class="btn primary" href="https://github.com/Vassity/voxblu" target="_blank" rel="noopener">Download on GitHub</a>
+        <a class="btn secondary" href="#install">Build from source</a>
       </div>
 
-      <!-- Interactive Live Overlay Playground -->
+      <!-- Interactive Live HUD Playground -->
       <div class="playground">
         <div class="hud-frame" id="hudFrame">
-          <div class="hud-caption" id="hudCaption">And so my fellow Americans, ask not what your country…</div>
-          <canvas id="overlayCanvas" width="760" height="140" aria-label="Interactive VoxBlu overlay animation preview"></canvas>
+          <div class="hud-blu-wrap" id="hudBluWrap">
+            <canvas id="hudBlu" width="88" height="88" aria-label="Blu companion state indicator"></canvas>
+          </div>
+          <div class="hud-body">
+            <div class="hud-caption" id="hudCaption">Hold F9 and speak — live words stream right here…</div>
+            <canvas id="overlayCanvas" width="700" height="84" aria-label="Interactive VoxBlu overlay animation preview"></canvas>
+          </div>
         </div>
 
         <div class="controls">
           <div class="ctrl-group" role="group" aria-label="Overlay Preset">
             <span class="ctrl-lbl">Preset</span>
-            <button class="chip active" data-preset="strands">Flowing Strands</button>
-            <button class="chip" data-preset="waveform">Waveform Pill</button>
-            <button class="chip" data-preset="dots">Living Dots</button>
-            <button class="chip" data-preset="orb">Pulse Orb</button>
-            <button class="chip" data-preset="radial">Radial HUD</button>
+            <button class="chip active" data-preset="strands" type="button">Flowing Strands</button>
+            <button class="chip" data-preset="waveform" type="button">Waveform Pill</button>
+            <button class="chip" data-preset="dots" type="button">Living Dots</button>
+            <button class="chip" data-preset="orb" type="button">Pulse Orb</button>
+            <button class="chip" data-preset="radial" type="button">Radial HUD</button>
           </div>
           <div class="ctrl-row">
             <div class="ctrl-group" role="group" aria-label="Overlay State">
               <span class="ctrl-lbl">State</span>
-              <button class="chip sm active" data-state="listening">Listening</button>
-              <button class="chip sm" data-state="polishing">Polishing</button>
-              <button class="chip sm" data-state="pasted">Pasted</button>
+              <button class="chip sm active" data-state="listening" type="button">Listening</button>
+              <button class="chip sm" data-state="polishing" type="button">Polishing</button>
+              <button class="chip sm" data-state="pasted" type="button">Pasted</button>
             </div>
-            <div class="ctrl-group" role="group" aria-label="Accent Theme">
-              <span class="ctrl-lbl">Theme</span>
-              <button class="swatch active" data-accent="blue" title="Electric Blue" style="--c1:#3B82F6;--c2:#38D8FF"></button>
-              <button class="swatch" data-accent="cyan" title="Cyan Pulse" style="--c1:#06B6D4;--c2:#67E8F9"></button>
-              <button class="swatch" data-accent="coral" title="Blood Coral" style="--c1:#FF4D5A;--c2:#FF9E80"></button>
-              <button class="swatch" data-accent="aurora" title="Aurora" style="--c1:#6366F1;--c2:#2DD4BF"></button>
-              <button class="swatch" data-accent="mono" title="Mono" style="--c1:#E2E8F0;--c2:#94A3B8"></button>
+            <div class="ctrl-group swatches" role="group" aria-label="Accent Palette">
+              <span class="ctrl-lbl">Palette</span>
+              <button class="swatch active" data-accent="blue" title="Sky Blu" aria-label="Sky Blu" type="button"></button>
+              <button class="swatch" data-accent="cyan" title="Seafoam" aria-label="Seafoam" type="button"></button>
+              <button class="swatch" data-accent="coral" title="Coral" aria-label="Coral" type="button"></button>
+              <button class="swatch" data-accent="aurora" title="Matcha" aria-label="Matcha" type="button"></button>
+              <button class="swatch" data-accent="mono" title="Ink" aria-label="Ink" type="button"></button>
             </div>
           </div>
         </div>
-        <p class="hint">Live HTML5 Canvas simulation of VoxBlu’s 5 native GPU renderers (synthetic voice envelope).</p>
+        <p class="hint">Interactive preview matching VoxBlu’s native GPU renderers (synthetic voice envelope). Toggle Midnight / Warm Paper in the top bar.</p>
       </div>
     </section>
 
     <section id="features" class="section">
-      <h2>Built for daily typing replacement</h2>
+      <div class="section-head">
+        <h2>Designed to feel calm at your desk</h2>
+        <p class="sub">Two warm studio themes, expressive typography, zero-distraction floating feedback, and sub-millisecond shortcut response.</p>
+      </div>
       <div class="grid">
         <article class="card">
-          <h3>~32 MB Offline Models</h3>
-          <p>Telegram’s INT4 Zipformer TinyASR models run pure CPU across 75 languages with built-in punctuation, capitalization, and word timestamps.</p>
+          <h3>Midnight &amp; Warm Paper</h3>
+          <p>Switch seamlessly between velvety espresso-slate dark mode and cream-linen paper light mode, paired with five WCAG-tuned accents.</p>
         </article>
         <article class="card">
-          <h3>Live Stream + 2nd Pass</h3>
-          <p>See words stream live inside the overlay while speaking. Stopping triggers a full-context <code>beam=4</code> pass plus optional paragraph formatting.</p>
+          <h3>~32 MB Offline Packs</h3>
+          <p>Telegram’s INT4 Zipformer TinyASR models run pure CPU across 75 languages with built-in punctuation, casing, and word timestamps.</p>
+        </article>
+        <article class="card">
+          <h3>Meet Blu, Your HUD Companion</h3>
+          <p>Blinks softly while idle, wakes with sound-reactive ripples while listening, focuses in honey gold while polishing, and smiles when pasted.</p>
         </article>
         <article class="card">
           <h3>Zero Focus Steal</h3>
-          <p>Anchored above fullscreen apps using Wayland <code>zwlr_layer_shell_v1</code> with click-through input and non-activating keyboard mode.</p>
+          <p>Floats cleanly above fullscreen windows using Wayland <code>zwlr_layer_shell_v1</code> with click-through input and non-activating keyboard mode.</p>
         </article>
         <article class="card">
-          <h3>Ultra-Low-Latency Pipeline</h3>
-          <p>Zero-dependency <code>voxblu-ctl</code> triggers in &lt;0.4 ms, condvar mic open, wake-pipe stop, and async clipboard restore keep dictation instant.</p>
+          <h3>Sub-Millisecond Trigger</h3>
+          <p>Zero-dependency <code>voxblu-ctl</code> wakes the daemon in under 0.4 ms, opens audio via condvar, and restores your clipboard asynchronously.</p>
         </article>
         <article class="card">
-          <h3>Interactive Hotkey &amp; Test Area</h3>
-          <p>Click to record any key combo, test it live inside VoxBlu with instant waveform feedback, and copy the exact generated binding for Hyprland or Sway.</p>
-        </article>
-        <article class="card">
-          <h3>1-Click Guided Setup</h3>
-          <p>Top-to-bottom workflow (<code>Start → Models → Audio → Hotkey</code>) with a clear <strong>Best Default</strong> pack that auto-installs Silero VAD in one click.</p>
+          <h3>Live Hotkey Recorder &amp; Test Area</h3>
+          <p>Click to record any shortcut, test it directly inside VoxBlu with live feedback, and copy exact generated snippets for Hyprland or Sway.</p>
         </article>
       </div>
     </section>
 
     <section id="models" class="section">
-      <h2>Model Lineup</h2>
-      <p class="sub">TinyASR runs out of the box in v1.0. Heavy GPU engines are scheduled for v1.1 behind the same pluggable engine interface.</p>
+      <div class="section-head">
+        <h2>Compact Model Lineup</h2>
+        <p class="sub">TinyASR runs out of the box in v1.0. Optional heavy GPU engines arrive in v1.1 behind the same pluggable engine interface.</p>
+      </div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -119,42 +141,42 @@
           <tbody>
             <tr>
               <td><strong>TinyASR (Telegram INT4)</strong></td>
-              <td>30–39 MB / pack</td>
+              <td class="mono">30–39 MB</td>
               <td>75 languages &amp; scripts</td>
               <td>CPU only (~120 MB RAM)</td>
               <td><span class="badge ok">v1.0 Built In</span></td>
             </tr>
             <tr>
               <td><strong>TinyLID</strong> (Language ID)</td>
-              <td>3.9 MB</td>
+              <td class="mono">3.9 MB</td>
               <td>78 languages</td>
               <td>CPU only</td>
-              <td><span class="badge ok">v1.0 Companion</span></td>
+              <td><span class="badge ok">v1.0 Module</span></td>
             </tr>
             <tr>
               <td><strong>TinyPar</strong> (Paragraphs)</td>
-              <td>0.7 MB</td>
+              <td class="mono">0.7 MB</td>
               <td>Automatic breaks</td>
               <td>CPU only</td>
-              <td><span class="badge ok">v1.0 Companion</span></td>
+              <td><span class="badge ok">v1.0 Module</span></td>
             </tr>
             <tr>
               <td>Qwen3-ASR 1.7B</td>
-              <td>~1.2 GB (GGUF)</td>
+              <td class="mono">~1.2 GB</td>
               <td>52 languages &amp; dialects</td>
               <td>GPU optional</td>
               <td><span class="badge plan">Planned v1.1</span></td>
             </tr>
             <tr>
               <td>Whisper Large v3 Turbo</td>
-              <td>~574 MB–1.6 GB</td>
+              <td class="mono">574 MB–1.6 GB</td>
               <td>99 languages</td>
               <td>Vulkan / CUDA</td>
               <td><span class="badge plan">Planned v1.1</span></td>
             </tr>
             <tr>
               <td>Parakeet TDT 0.6B v3</td>
-              <td>~650 MB (ONNX)</td>
+              <td class="mono">~650 MB</td>
               <td>25 European languages</td>
               <td>CPU / GPU</td>
               <td><span class="badge plan">Planned v1.1</span></td>
@@ -165,28 +187,32 @@
     </section>
 
     <section id="install" class="section">
-      <h2>Cross-Platform: Linux · macOS · Windows</h2>
-      <p class="sub">Native GPU backends everywhere: <strong>Vulkan + Wayland layer-shell</strong> on Linux, <strong>Metal + CoreAudio</strong> on macOS (Apple Silicon), and <strong>Direct3D 12 + Win32</strong> on Windows 10/11 (zero extra DLLs). iOS, Android &amp; WebAssembly (WASM) are on the v1.2 roadmap.</p>
+      <div class="section-head">
+        <h2>Linux · macOS · Windows</h2>
+        <p class="sub">Native GPU rendering everywhere: <strong>Vulkan + Wayland layer-shell</strong> on Linux, <strong>Metal + CoreAudio</strong> on macOS, and <strong>Direct3D 12 + Win32</strong> on Windows 10/11.</p>
+      </div>
 
       <div class="snippets">
         <div class="snip">
           <div class="snip-head">
-            <span>Linux &amp; macOS (build from source)</span>
-            <button class="copy-btn" data-copy="git clone https://github.com/Vassity/voxblu.git
+            <span>Linux &amp; macOS — build from source</span>
+            <button class="copy-btn" type="button" data-copy="git clone https://github.com/Vassity/voxblu.git
 cd voxblu
 ./scripts/build-tinyasr.sh
-blood build voxblu.main -o build/voxblu">Copy</button>
+blood build voxblu.main -o build/voxblu
+cc -std=c23 -Wall -Wextra -O2 native/voxblu_ctl.c -o build/voxblu-ctl">Copy</button>
           </div>
           <pre><code>git clone https://github.com/Vassity/voxblu.git
 cd voxblu
 ./scripts/build-tinyasr.sh
-blood build voxblu.main -o build/voxblu</code></pre>
+blood build voxblu.main -o build/voxblu
+cc -std=c23 -Wall -Wextra -O2 native/voxblu_ctl.c -o build/voxblu-ctl</code></pre>
         </div>
 
         <div class="snip">
           <div class="snip-head">
             <span>Windows 10/11 (PowerShell)</span>
-            <button class="copy-btn" data-copy="git clone https://github.com/Vassity/voxblu.git; cd voxblu
+            <button class="copy-btn" type="button" data-copy="git clone https://github.com/Vassity/voxblu.git; cd voxblu
 ./scripts/build-tinyasr.ps1
 blood build voxblu.main -o build/voxblu.exe">Copy</button>
           </div>
@@ -195,20 +221,22 @@ blood build voxblu.main -o build/voxblu.exe">Copy</button>
 blood build voxblu.main -o build/voxblu.exe</code></pre>
         </div>
 
-        <div class="snip">
-          <div class="snip-head">
-            <span>Hyprland binding</span>
-            <button class="copy-btn" data-copy="bind = SUPER, H, exec, voxblu toggle --launch">Copy</button>
+        <div class="snip-pair">
+          <div class="snip">
+            <div class="snip-head">
+              <span>Hyprland binding</span>
+              <button class="copy-btn" type="button" data-copy="bind = SUPER, H, exec, voxblu-ctl toggle --launch">Copy</button>
+            </div>
+            <pre><code>bind = SUPER, H, exec, voxblu-ctl toggle --launch</code></pre>
           </div>
-          <pre><code>bind = SUPER, H, exec, voxblu toggle --launch</code></pre>
-        </div>
 
-        <div class="snip">
-          <div class="snip-head">
-            <span>Sway binding</span>
-            <button class="copy-btn" data-copy="bindsym $mod+h exec voxblu toggle --launch">Copy</button>
+          <div class="snip">
+            <div class="snip-head">
+              <span>Sway binding</span>
+              <button class="copy-btn" type="button" data-copy="bindsym $mod+h exec voxblu-ctl toggle --launch">Copy</button>
+            </div>
+            <pre><code>bindsym $mod+h exec voxblu-ctl toggle --launch</code></pre>
           </div>
-          <pre><code>bindsym $mod+h exec voxblu toggle --launch</code></pre>
         </div>
       </div>
 

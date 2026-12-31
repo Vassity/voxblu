@@ -42,14 +42,14 @@ Every preset uses a perceptual decibel scale (`-52 dBFS` → `-6 dBFS`), peak-at
 
 ## Dashboard Preview
 
-<img src="docs/assets/dashboard-preview.svg" alt="VoxBlu v2 Dashboard Layout Preview" width="100%">
+<img src="docs/assets/dashboard-preview.svg" alt="VoxBlu v2.5 Dashboard Layout Preview" width="100%">
 
-Top-to-bottom setup flow inspired by [Handy](https://github.com/cjpais/Handy), wrapped in a quiet neutral obsidian UI:
-1. **Start** — 4-step checklist (`Model` → `Mic` → `Hotkey` → `Overlay`) + live waveform hero.
-2. **Models** — **Best Default** hero card with **1-click install** (auto-bundles required Silero VAD), compact language packs, and read-only v1.1 GPU slots.
-3. **Audio** — Mic selector with a **3-second live dBFS test** and `Fast` / `Accurate` decoding toggle.
-4. **Hotkey** — **Click-to-record shortcut picker**, quick presets, **live interactive Test Area** (in-app key & global IPC indicators), and auto-generated compositor snippets (`Hyprland`, `Hyprland Lua`, `Sway`, `Command`) for your chosen key.
-5. **Overlay** · **Dictionary** · **History** · **Settings** (appearance, background mode, and About/privacy).
+Calm, customer-ready studio UI inspired by [Handy](https://github.com/cjpais/Handy), Linear, Raycast, Wispr Flow, and Craft — with **Midnight** (warm velvet slate) & **Warm Paper** (cream linen) themes, 5 WCAG-tuned accents (**Sky Blu**, **Seafoam**, **Coral**, **Matcha**, **Ink**), Apple-style squircle surfaces, crisp vector icons, bespoke themed controls, and **Blu** — VoxBlu's tiny state-aware companion:
+1. **Start** — Live Blu + waveform hero, `X of 4 ready` setup checklist (`Model` → `Mic` → `Hotkey` → `Overlay`), and recent transcripts.
+2. **Models** — **Best All-Around** hero card with **1-click install** (auto-bundles Silero VAD), compact language packs, companion modules, and v1.1 GPU roadmap.
+3. **Audio** — **24-bar segmented VU meter** with live 3-second dBFS test, device picker, and `Fast` / `Accurate` decoding toggle.
+4. **Hotkey** — **Click-to-record shortcut picker** with tactile keycaps, quick presets, **live interactive Test Area**, and auto-generated compositor snippets (`Hyprland`, `Hyprland Lua`, `Sway`, `Command`).
+5. **Overlay** · **Dictionary** · **History** · **Settings** (visual **Midnight / Warm Paper** theme studio cards, circular color swatch picker, background mode, and About/privacy).
 
 ---
 

@@ -1,0 +1,256 @@
+/// Crisp vector icons and Blu — VoxBlu's minimalist expressive sound-sprite companion.
+/// Drawn purely with rounded `ui.canvas` strokes so every glyph stays razor-sharp at any DPI
+/// across Linux Vulkan, macOS Metal, and Windows D3D12 (all well under CTX_STROKES = 256).
+namespace voxblu.ui
+
+priv const ICON_TAU: f32 = 6.2831853
+priv const ICON_PI: f32 = 3.1415927
+
+priv fn ic_st(c: ui.Color, w: f32) -> ui.canvas.StrokeStyle {
+    ui.canvas.StrokeStyle { width: w, ink: c, caps: 1u32 }
+}
+
+/// Draws **Blu**: a tiny, cool, lovable rounded sound-pill mascot with subtle cheek wave ripples
+/// and state-aware expressive eyes (blinks softly when idle, perks up while listening, focuses
+/// with an orbiting warm spark while polishing, smiles `^ ^` when pasted).
+pub fn paint_blu_mark(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    phase: f32,
+    energy: f32,
+    state: voxblu.state.DictState,
+    pal: voxblu.ui.Palette,
+    show_halo: bool,
+) {
+    let s = std.num.min(w, h)
+    let cx = w * 0.5
+    let cy = h * 0.52
+    let (c1, c2) = state_accent(pal, state)
+    let body_c = if state is .Idle { pal.accent } else { c1 }
+    let eye_c = if state is .Idle { pal.on_accent } else {
+        if contrast_ratio(body_c, ui.Color.from_rgb(0x111216u32, 1.0)) >= contrast_ratio(body_c, ui.Color.from_rgb(0xFFFDF9u32, 1.0)) {
+            ui.Color.from_rgb(0x111216u32, 1.0)
+        } else {
+            ui.Color.from_rgb(0xFFFDF9u32, 1.0)
+        }
+    }
+
+    let bob = match state {
+        .Listening | .Detecting => std.f32.sin(phase * 5.2) * (s * 0.025 + energy * s * 0.035)
+        .Polishing => std.f32.sin(phase * 3.0) * (s * 0.02)
+        .Pasted => -std.f32.abs(std.f32.sin(phase * 4.5)) * (s * 0.035)
+        _ => std.f32.sin(phase * 1.9) * (s * 0.018)
+    }
+    let y0 = cy + bob
+    let r = s * 0.30
+    let body_w = r * 1.56
+    let stroke_body = r * 1.38
+
+    // Soft ambient halo glow when active or in hero badge
+    if show_halo {
+        let ha = if state is .Idle { 0.14 } else { 0.22 + energy * 0.14 }
+        let halo_r = r * (1.28 + 0.08 * energy)
+        c.line(ui.canvas.Pt.new(cx - r * 0.32, y0), ui.canvas.Pt.new(cx + r * 0.32, y0), ic_st(body_c.with_alpha(ha), halo_r * 1.75))
+    }
+
+    // Floating side acoustic wave arcs while listening / detecting / previewing
+    if state is .Listening || state is .Detecting {
+        let wave_a = std.num.clamp(0.45 + 0.45 * energy, 0.35, 0.92)
+        let wr = r * (1.16 + 0.20 * energy)
+        let sw = std.num.max(1.4, s * 0.055)
+        c.arc(ui.canvas.Pt.new(cx, y0), wr, -0.52, 0.52, ic_st(c2.with_alpha(wave_a), sw))
+        c.arc(ui.canvas.Pt.new(cx, y0), wr, ICON_PI - 0.52, ICON_PI + 0.52, ic_st(c2.with_alpha(wave_a), sw))
+    }
+
+    // Subtle droplet/antenna crest on top of head
+    let crest_h = r * 0.32
+    let crest_y = y0 - stroke_body * 0.50 - crest_h * 0.35
+    let stem_w = std.num.max(1.5, s * 0.06)
+    c.line(ui.canvas.Pt.new(cx, y0 - stroke_body * 0.44), ui.canvas.Pt.new(cx, crest_y), ic_st(body_c, stem_w))
+    c.line(ui.canvas.Pt.new(cx - 0.05, crest_y - stem_w * 0.4), ui.canvas.Pt.new(cx + 0.05, crest_y - stem_w * 0.4), ic_st(if state is .Polishing { pal.polishing } else { c2 }, std.num.max(2.6, s * 0.11)))
+
+    // Cute pill-blob body (single thick round-cap stroke gives perfect super-pill silhouette)
+    c.line(
+        ui.canvas.Pt.new(cx - body_w * 0.22, y0),
+        ui.canvas.Pt.new(cx + body_w * 0.22, y0),
+        ic_st(body_c, stroke_body),
+    )
+
+    // Subtle top specular catch-light on head
+    let sheen_y = y0 - stroke_body * 0.31
+    c.line(
+        ui.canvas.Pt.new(cx - r * 0.28, sheen_y),
+        ui.canvas.Pt.new(cx + r * 0.14, sheen_y),
+        ic_st(ui.Color.from_rgb(0xFFFFFFu32, 0.28), std.num.max(1.1, s * 0.042)),
+    )
+
+    // Orbiting warm gold spark while Polishing
+    if state is .Polishing {
+        let ang = phase * 3.4
+        let sx = cx + std.f32.cos(ang) * r * 1.18
+        let sy = y0 + std.f32.sin(ang) * r * 0.90
+        c.line(ui.canvas.Pt.new(sx - 0.05, sy), ui.canvas.Pt.new(sx + 0.05, sy), ic_st(pal.polishing, std.num.max(3.2, s * 0.12)))
+    }
+
+    // Expressive eyes & mouth
+    let eye_dx = r * 0.34
+    let eye_y = y0 - r * 0.06
+    let eye_sw = std.num.max(1.5, s * 0.065)
+    let blink_cycle = phase % 4.4
+    let blinking = (state is .Idle) && blink_cycle > 4.24
+
+    match state {
+        .Pasted => {
+            // Happy ^ ^ smiling eyes
+            let e = r * 0.14
+            c.line(ui.canvas.Pt.new(cx - eye_dx - e, eye_y + e * 0.45), ui.canvas.Pt.new(cx - eye_dx, eye_y - e * 0.55), ic_st(eye_c, eye_sw * 0.85))
+            c.line(ui.canvas.Pt.new(cx - eye_dx, eye_y - e * 0.55), ui.canvas.Pt.new(cx - eye_dx + e, eye_y + e * 0.45), ic_st(eye_c, eye_sw * 0.85))
+            c.line(ui.canvas.Pt.new(cx + eye_dx - e, eye_y + e * 0.45), ui.canvas.Pt.new(cx + eye_dx, eye_y - e * 0.55), ic_st(eye_c, eye_sw * 0.85))
+            c.line(ui.canvas.Pt.new(cx + eye_dx, eye_y - e * 0.55), ui.canvas.Pt.new(cx + eye_dx + e, eye_y + e * 0.45), ic_st(eye_c, eye_sw * 0.85))
+            c.arc(ui.canvas.Pt.new(cx, y0 + r * 0.04), r * 0.24, 0.28, ICON_PI - 0.28, ic_st(eye_c, eye_sw * 0.82))
+        }
+        .Polishing => {
+            // Focused gentle dash eyes + tiny thoughtful mouth
+            let e = r * 0.14
+            c.line(ui.canvas.Pt.new(cx - eye_dx - e, eye_y), ui.canvas.Pt.new(cx - eye_dx + e, eye_y), ic_st(eye_c, eye_sw * 0.88))
+            c.line(ui.canvas.Pt.new(cx + eye_dx - e, eye_y), ui.canvas.Pt.new(cx + eye_dx + e, eye_y), ic_st(eye_c, eye_sw * 0.88))
+            c.line(ui.canvas.Pt.new(cx - r * 0.10, y0 + r * 0.20), ui.canvas.Pt.new(cx + r * 0.10, y0 + r * 0.20), ic_st(eye_c.with_alpha(0.85), eye_sw * 0.72))
+        }
+        .Error => {
+            // Gentle worried dots + tiny tilted line
+            c.line(ui.canvas.Pt.new(cx - eye_dx - 0.05, eye_y), ui.canvas.Pt.new(cx - eye_dx + 0.05, eye_y), ic_st(eye_c, eye_sw * 1.15))
+            c.line(ui.canvas.Pt.new(cx + eye_dx - 0.05, eye_y), ui.canvas.Pt.new(cx + eye_dx + 0.05, eye_y), ic_st(eye_c, eye_sw * 1.15))
+            c.line(ui.canvas.Pt.new(cx - r * 0.14, y0 + r * 0.24), ui.canvas.Pt.new(cx + r * 0.14, y0 + r * 0.18), ic_st(eye_c.with_alpha(0.85), eye_sw * 0.75))
+        }
+        .Listening | .Detecting => {
+            // Bright attentive pill eyes + sound-reactive little smile/oh
+            let eh = r * 0.10
+            c.line(ui.canvas.Pt.new(cx - eye_dx, eye_y - eh), ui.canvas.Pt.new(cx - eye_dx, eye_y + eh), ic_st(eye_c, eye_sw * 1.05))
+            c.line(ui.canvas.Pt.new(cx + eye_dx, eye_y - eh), ui.canvas.Pt.new(cx + eye_dx, eye_y + eh), ic_st(eye_c, eye_sw * 1.05))
+            let mouth_r = std.num.max(eye_sw * 0.85, r * (0.14 + energy * 0.12))
+            if energy > 0.35 {
+                c.line(ui.canvas.Pt.new(cx - 0.05, y0 + r * 0.22), ui.canvas.Pt.new(cx + 0.05, y0 + r * 0.22), ic_st(eye_c, mouth_r))
+            } else {
+                c.arc(ui.canvas.Pt.new(cx, y0 + r * 0.06), r * 0.18, 0.35, ICON_PI - 0.35, ic_st(eye_c, eye_sw * 0.72))
+            }
+        }
+        .Idle => {
+            if blinking {
+                let e = r * 0.13
+                c.line(ui.canvas.Pt.new(cx - eye_dx - e, eye_y), ui.canvas.Pt.new(cx - eye_dx + e, eye_y), ic_st(eye_c, eye_sw * 0.80))
+                c.line(ui.canvas.Pt.new(cx + eye_dx - e, eye_y), ui.canvas.Pt.new(cx + eye_dx + e, eye_y), ic_st(eye_c, eye_sw * 0.80))
+            } else {
+                let eh = r * 0.065
+                c.line(ui.canvas.Pt.new(cx - eye_dx, eye_y - eh), ui.canvas.Pt.new(cx - eye_dx, eye_y + eh), ic_st(eye_c, eye_sw * 1.05))
+                c.line(ui.canvas.Pt.new(cx + eye_dx, eye_y - eh), ui.canvas.Pt.new(cx + eye_dx, eye_y + eh), ic_st(eye_c, eye_sw * 1.05))
+            }
+            c.arc(ui.canvas.Pt.new(cx, y0 + r * 0.05), r * 0.17, 0.35, ICON_PI - 0.35, ic_st(eye_c.with_alpha(0.90), eye_sw * 0.70))
+        }
+    }
+    let _ = ICON_TAU
+}
+
+/// Crisp 1.4pt rounded-stroke nav icons drawn in `ui.canvas` (replaces ugly Linux ASCII fallbacks).
+pub fn paint_nav_icon(mut c: ui.canvas.Ctx, tab: voxblu.ui.Tab, color: ui.Color, sz: f32) {
+    let cx = sz * 0.5
+    let cy = sz * 0.5
+    let st = ic_st(color, 1.35)
+    match tab {
+        .Start => {
+            // Minimal sparkle / four-point star
+            let a = sz * 0.34
+            c.line(ui.canvas.Pt.new(cx, cy - a), ui.canvas.Pt.new(cx, cy + a), st)
+            c.line(ui.canvas.Pt.new(cx - a, cy), ui.canvas.Pt.new(cx + a, cy), st)
+            let d = sz * 0.17
+            c.line(ui.canvas.Pt.new(cx - d, cy - d), ui.canvas.Pt.new(cx + d, cy + d), ic_st(color.with_alpha(0.65), 1.1))
+            c.line(ui.canvas.Pt.new(cx + d, cy - d), ui.canvas.Pt.new(cx - d, cy + d), ic_st(color.with_alpha(0.65), 1.1))
+        }
+        .Models => {
+            // Stacked layers diamond
+            let rx = sz * 0.34
+            c.line(ui.canvas.Pt.new(cx, cy - sz * 0.30), ui.canvas.Pt.new(cx + rx, cy - sz * 0.10), st)
+            c.line(ui.canvas.Pt.new(cx + rx, cy - sz * 0.10), ui.canvas.Pt.new(cx, cy + sz * 0.10), st)
+            c.line(ui.canvas.Pt.new(cx, cy + sz * 0.10), ui.canvas.Pt.new(cx - rx, cy - sz * 0.10), st)
+            c.line(ui.canvas.Pt.new(cx - rx, cy - sz * 0.10), ui.canvas.Pt.new(cx, cy - sz * 0.30), st)
+            c.line(ui.canvas.Pt.new(cx - rx, cy + sz * 0.12), ui.canvas.Pt.new(cx, cy + sz * 0.32), st)
+            c.line(ui.canvas.Pt.new(cx, cy + sz * 0.32), ui.canvas.Pt.new(cx + rx, cy + sz * 0.12), st)
+        }
+        .Audio => {
+            // Crisp microphone capsule + cradle
+            c.line(ui.canvas.Pt.new(cx, cy - sz * 0.24), ui.canvas.Pt.new(cx, cy - sz * 0.02), ic_st(color, sz * 0.24))
+            c.arc(ui.canvas.Pt.new(cx, cy - sz * 0.02), sz * 0.25, 0.20, ICON_PI - 0.20, st)
+            c.line(ui.canvas.Pt.new(cx, cy + sz * 0.23), ui.canvas.Pt.new(cx, cy + sz * 0.35), st)
+            c.line(ui.canvas.Pt.new(cx - sz * 0.14, cy + sz * 0.35), ui.canvas.Pt.new(cx + sz * 0.14, cy + sz * 0.35), st)
+        }
+        .Hotkey => {
+            // Clean keycap square with centered dot
+            let h = sz * 0.30
+            c.line(ui.canvas.Pt.new(cx - h, cy - h), ui.canvas.Pt.new(cx + h, cy - h), st)
+            c.line(ui.canvas.Pt.new(cx + h, cy - h), ui.canvas.Pt.new(cx + h, cy + h), st)
+            c.line(ui.canvas.Pt.new(cx + h, cy + h), ui.canvas.Pt.new(cx - h, cy + h), st)
+            c.line(ui.canvas.Pt.new(cx - h, cy + h), ui.canvas.Pt.new(cx - h, cy - h), st)
+            c.line(ui.canvas.Pt.new(cx - sz * 0.12, cy + sz * 0.08), ui.canvas.Pt.new(cx + sz * 0.12, cy + sz * 0.08), st)
+        }
+        .Overlay => {
+            // 3 vertical wave bars
+            c.line(ui.canvas.Pt.new(cx - sz * 0.24, cy - sz * 0.12), ui.canvas.Pt.new(cx - sz * 0.24, cy + sz * 0.12), st)
+            c.line(ui.canvas.Pt.new(cx, cy - sz * 0.28), ui.canvas.Pt.new(cx, cy + sz * 0.28), st)
+            c.line(ui.canvas.Pt.new(cx + sz * 0.24, cy - sz * 0.16), ui.canvas.Pt.new(cx + sz * 0.24, cy + sz * 0.16), st)
+        }
+        .Dictionary => {
+            // Minimal open book lines
+            let w0 = sz * 0.28
+            c.line(ui.canvas.Pt.new(cx - w0, cy - sz * 0.22), ui.canvas.Pt.new(cx + w0, cy - sz * 0.22), st)
+            c.line(ui.canvas.Pt.new(cx - w0, cy), ui.canvas.Pt.new(cx + w0 * 0.72, cy), st)
+            c.line(ui.canvas.Pt.new(cx - w0, cy + sz * 0.22), ui.canvas.Pt.new(cx + w0 * 0.45, cy + sz * 0.22), st)
+        }
+        .History => {
+            // Clock circle + hands
+            c.ring(ui.canvas.Pt.new(cx, cy), sz * 0.32, 0.0, ICON_TAU, 1.0, st)
+            c.line(ui.canvas.Pt.new(cx, cy), ui.canvas.Pt.new(cx, cy - sz * 0.16), st)
+            c.line(ui.canvas.Pt.new(cx, cy), ui.canvas.Pt.new(cx + sz * 0.14, cy + sz * 0.07), st)
+        }
+        .Settings => {
+            // Minimal two-track sliders
+            let x0 = cx - sz * 0.30
+            let x1 = cx + sz * 0.30
+            c.line(ui.canvas.Pt.new(x0, cy - sz * 0.16), ui.canvas.Pt.new(x1, cy - sz * 0.16), st)
+            c.line(ui.canvas.Pt.new(x0, cy + sz * 0.16), ui.canvas.Pt.new(x1, cy + sz * 0.16), st)
+            c.line(ui.canvas.Pt.new(cx - sz * 0.10, cy - sz * 0.16), ui.canvas.Pt.new(cx - sz * 0.10, cy - sz * 0.16 + 0.05), ic_st(color, sz * 0.22))
+            c.line(ui.canvas.Pt.new(cx + sz * 0.12, cy + sz * 0.16), ui.canvas.Pt.new(cx + sz * 0.12, cy + sz * 0.16 + 0.05), ic_st(color, sz * 0.22))
+        }
+    }
+}
+
+/// Crisp rounded checkmark glyph for completed setup steps & theme pickers.
+pub fn paint_check_icon(mut c: ui.canvas.Ctx, color: ui.Color, sz: f32) {
+    let st = ic_st(color, std.num.max(1.5, sz * 0.16))
+    c.line(ui.canvas.Pt.new(sz * 0.22, sz * 0.52), ui.canvas.Pt.new(sz * 0.42, sz * 0.72), st)
+    c.line(ui.canvas.Pt.new(sz * 0.42, sz * 0.72), ui.canvas.Pt.new(sz * 0.78, sz * 0.30), st)
+}
+
+/// Tiny sun or crescent moon glyph for the theme switcher.
+pub fn paint_theme_icon(mut c: ui.canvas.Ctx, is_dark: bool, color: ui.Color, sz: f32) {
+    let cx = sz * 0.5
+    let cy = sz * 0.5
+    let st = ic_st(color, 1.35)
+    if is_dark {
+        c.arc(ui.canvas.Pt.new(cx, cy), sz * 0.28, 0.5, ICON_TAU - 1.15, st)
+        c.arc(ui.canvas.Pt.new(cx + sz * 0.11, cy - sz * 0.11), sz * 0.22, 1.25, ICON_PI + 0.65, ic_st(color.with_alpha(0.75), 1.2))
+    } else {
+        c.ring(ui.canvas.Pt.new(cx, cy), sz * 0.18, 0.0, ICON_TAU, 1.0, st)
+        let r0 = sz * 0.29
+        let r1 = sz * 0.38
+        let i: u64 = 0u64
+        while i < 6u64 {
+            let ang = (i.to_f32() / 6.0) * ICON_TAU
+            c.line(
+                ui.canvas.Pt.new(cx + std.f32.cos(ang) * r0, cy + std.f32.sin(ang) * r0),
+                ui.canvas.Pt.new(cx + std.f32.cos(ang) * r1, cy + std.f32.sin(ang) * r1),
+                st,
+            )
+            i += 1u64
+        }
+    }
+}

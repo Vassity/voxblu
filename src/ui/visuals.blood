@@ -63,13 +63,14 @@ pub fn paint_preset(
     let pasted = state is .Pasted
     let live = state is .Listening || state is .Detecting || preview
     let e = if live { std.num.clamp(energy, 0.05, 1.0) } else if working { 0.36 } else if pasted { 0.25 } else { 0.06 }
+    let dark = pal.is_dark
 
     match preset {
-        .WaveformPill => paint_waveform(mut c, w, h, phase, e, ring, c1, c2, working, pasted, preview)
-        .FlowingStrands => paint_strands(mut c, w, h, phase, e, c1, c2, working, pasted)
-        .LivingDots => paint_dots(mut c, w, h, phase, e, ring, c1, c2, working, pasted, preview)
-        .PulseOrb => paint_orb(mut c, w, h, phase, e, c1, c2, working, pasted)
-        .RadialHud => paint_radial(mut c, w, h, phase, e, ring, c1, c2, working, pasted, preview)
+        .WaveformPill => paint_waveform(mut c, w, h, phase, e, ring, c1, c2, working, pasted, preview, dark)
+        .FlowingStrands => paint_strands(mut c, w, h, phase, e, c1, c2, working, pasted, dark)
+        .LivingDots => paint_dots(mut c, w, h, phase, e, ring, c1, c2, working, pasted, preview, dark)
+        .PulseOrb => paint_orb(mut c, w, h, phase, e, c1, c2, working, pasted, dark)
+        .RadialHud => paint_radial(mut c, w, h, phase, e, ring, c1, c2, working, pasted, preview, dark)
     }
 }
 
@@ -86,6 +87,7 @@ priv fn paint_waveform(
     working: bool,
     pasted: bool,
     preview: bool,
+    dark: bool,
 ) {
     let pad_x: f32 = std.num.min(18.0, w * 0.06)
     let span = std.num.max(20.0, w - pad_x * 2.0)
@@ -94,7 +96,8 @@ priv fn paint_waveform(
     let cols: u64 = 44u64
     let step = span / (cols - 1u64).to_f32()
     // Subtle center baseline
-    c.line(ui.canvas.Pt.new(pad_x, cy), ui.canvas.Pt.new(pad_x + span, cy), stroke_st(c1.with_alpha(0.18), 1.0))
+    c.line(ui.canvas.Pt.new(pad_x, cy), ui.canvas.Pt.new(pad_x + span, cy), stroke_st(c1.with_alpha(if dark { 0.18 } else { 0.24 }), 1.0))
+    let halo_a: f32 = if dark { 0.24 } else { 0.14 }
     let i: u64 = 0u64
     while i < cols {
         let t = i.to_f32() / (cols - 1u64).to_f32()
@@ -114,8 +117,8 @@ priv fn paint_waveform(
         let x = pad_x + i.to_f32() * step
         let tint = ui.Color.mix_srgb(c1, c2, 0.5 + 0.5 * std.f32.sin(t * PI))
         let bw = std.num.max(2.0, step * 0.46)
-        // Soft halo stroke + crisp core bar (stays well below 256 strokes: 2*44 = 88)
-        c.line(ui.canvas.Pt.new(x, cy - amp - 1.0), ui.canvas.Pt.new(x, cy + amp + 1.0), stroke_st(tint.with_alpha(0.22), bw + 3.0))
+        // Soft halo stroke + crisp core bar (stays well below 256 strokes: 1 + 2*44 = 89)
+        c.line(ui.canvas.Pt.new(x, cy - amp - 1.0), ui.canvas.Pt.new(x, cy + amp + 1.0), stroke_st(tint.with_alpha(halo_a), bw + 3.0))
         c.line(ui.canvas.Pt.new(x, cy - amp), ui.canvas.Pt.new(x, cy + amp), stroke_st(tint.with_alpha(0.95), bw))
         i += 1u64
     }
@@ -132,6 +135,7 @@ priv fn paint_strands(
     c2: ui.Color,
     working: bool,
     pasted: bool,
+    dark: bool,
 ) {
     let pad_x: f32 = std.num.min(18.0, w * 0.06)
     let span = std.num.max(24.0, w - pad_x * 2.0)
@@ -144,8 +148,8 @@ priv fn paint_strands(
     let freqs: [f32; 3] = [1.15, 1.65, 2.15]
     let speeds: [f32; 3] = [2.8, -2.1, 3.4]
     let weights: [f32; 3] = [1.0, 0.74, 0.50]
-    let widths: [f32; 3] = [3.0, 2.1, 1.5]
-    let colors: [ui.Color; 3] = [c1, c2, ui.Color.mix_srgb(c1, c2, 0.55).with_alpha(0.75)]
+    let widths: [f32; 3] = [3.1, 2.1, 1.5]
+    let colors: [ui.Color; 3] = [c1, c2, ui.Color.mix_srgb(c1, c2, 0.55).with_alpha(0.80)]
 
     // Soft ambient glow behind main strand (24 segments)
     let s: u64 = 0u64
@@ -159,7 +163,7 @@ priv fn paint_strands(
         let y1 = cy + root_amp * w1 * std.f32.sin(TAU * freqs[0] * t1 + ph)
         let p0 = ui.canvas.Pt.new(pad_x + t0 * span, y0)
         let p1 = ui.canvas.Pt.new(pad_x + t1 * span, y1)
-        let fade = 0.14 * w0 + 0.08
+        let fade = (if dark { 0.16 } else { 0.11 }) * w0 + (if dark { 0.08 } else { 0.04 })
         c.line(p0, p1, stroke_st(c1.with_alpha(fade), 10.0))
         s += 1u64
     }
@@ -181,7 +185,7 @@ priv fn paint_strands(
             let y1 = cy + amp * e1 * (std.f32.sin(TAU * freqs[k] * t1 + ph) + 0.25 * std.f32.sin(TAU * freqs[k] * 1.6 * t1 - ph * 1.3)) / 1.25
             let p0 = ui.canvas.Pt.new(pad_x + t0 * span, y0)
             let p1 = ui.canvas.Pt.new(pad_x + t1 * span, y1)
-            let edge_a = std.num.clamp(0.18 + 0.82 * std.f32.sin(PI * ((t0 + t1) * 0.5)), 0.12, 1.0)
+            let edge_a = std.num.clamp(0.20 + 0.80 * std.f32.sin(PI * ((t0 + t1) * 0.5)), 0.14, 1.0)
             let ink = colors[k].scale_alpha(edge_a)
             c.line(p0, p1, stroke_st(ink, widths[k]))
             i += 1u64
@@ -203,6 +207,7 @@ priv fn paint_dots(
     working: bool,
     pasted: bool,
     preview: bool,
+    dark: bool,
 ) {
     let count: u64 = 7u64
     let center = (count - 1u64).to_f32() * 0.5
@@ -212,6 +217,7 @@ priv fn paint_dots(
     let x0 = (w - total_w) * 0.5
     let cy = h * 0.5
     let max_half = std.num.max(dot_w * 0.5, h * 0.36)
+    let halo_a: f32 = if dark { 0.25 } else { 0.15 }
 
     let i: u64 = 0u64
     while i < count {
@@ -235,8 +241,8 @@ priv fn paint_dots(
         let mix_t = std.num.clamp(dist / center, 0.0, 1.0)
         let col = ui.Color.mix_srgb(c1, c2, mix_t)
         // Outer glow capsule + sharp inner capsule
-        c.line(ui.canvas.Pt.new(x, cy - half), ui.canvas.Pt.new(x, cy + half), stroke_st(col.with_alpha(0.24), dot_w + 6.0))
-        c.line(ui.canvas.Pt.new(x, cy - half), ui.canvas.Pt.new(x, cy + half), stroke_st(col.with_alpha(0.70 + 0.30 * lvl), dot_w))
+        c.line(ui.canvas.Pt.new(x, cy - half), ui.canvas.Pt.new(x, cy + half), stroke_st(col.with_alpha(halo_a), dot_w + 6.0))
+        c.line(ui.canvas.Pt.new(x, cy - half), ui.canvas.Pt.new(x, cy + half), stroke_st(col.with_alpha(0.75 + 0.25 * lvl), dot_w))
         i += 1u64
     }
 }
@@ -252,6 +258,7 @@ priv fn paint_orb(
     c2: ui.Color,
     working: bool,
     pasted: bool,
+    dark: bool,
 ) {
     let cx = w * 0.5
     let cy = h * 0.5
@@ -262,10 +269,10 @@ priv fn paint_orb(
     let r_mid = base_r * 0.84 + e * (base_r * 0.25)
 
     // Soft outer halo + main ring + secondary arc
-    c.ring(center, r_outer + 3.0, 0.0, TAU, 1.0, stroke_st(c1.with_alpha(0.18 + e * 0.14), 7.0))
-    c.ring(center, r_outer, 0.0, TAU, 1.0, stroke_st(c1.with_alpha(0.88), 2.4))
+    c.ring(center, r_outer + 3.0, 0.0, TAU, 1.0, stroke_st(c1.with_alpha((if dark { 0.20 } else { 0.13 }) + e * 0.12), 7.0))
+    c.ring(center, r_outer, 0.0, TAU, 1.0, stroke_st(c1.with_alpha(0.90), 2.4))
     let spin_a = phase * (if working { 3.2 } else { 1.4 })
-    c.arc(center, r_mid, spin_a, spin_a + (if pasted { TAU } else { TAU * 0.58 }), stroke_st(c2.with_alpha(0.82), 2.0))
+    c.arc(center, r_mid, spin_a, spin_a + (if pasted { TAU } else { TAU * 0.58 }), stroke_st(c2.with_alpha(0.86), 2.0))
 
     // Orbiting indicator dot
     let ox = cx + std.f32.cos(spin_a) * r_outer
@@ -302,6 +309,7 @@ priv fn paint_radial(
     working: bool,
     pasted: bool,
     preview: bool,
+    dark: bool,
 ) {
     let cx = w * 0.5
     let cy = h * 0.5
@@ -310,9 +318,9 @@ priv fn paint_radial(
     let spin = phase * (if working { 1.6 } else { 0.45 })
 
     // Reticle guide rings
-    c.ring(center, r_base * 1.28, 0.0, TAU, 1.0, stroke_st(c1.with_alpha(0.22), 1.0))
-    c.arc(center, r_base * 0.80, -spin * 1.8, -spin * 1.8 + TAU * 0.62, stroke_st(c2.with_alpha(0.65), 1.8))
-    c.arc(center, r_base * 0.80, -spin * 1.8 + PI * 1.35, -spin * 1.8 + PI * 1.82, stroke_st(c1.with_alpha(0.82), 1.8))
+    c.ring(center, r_base * 1.28, 0.0, TAU, 1.0, stroke_st(c1.with_alpha(if dark { 0.22 } else { 0.28 }), 1.0))
+    c.arc(center, r_base * 0.80, -spin * 1.8, -spin * 1.8 + TAU * 0.62, stroke_st(c2.with_alpha(0.72), 1.8))
+    c.arc(center, r_base * 0.80, -spin * 1.8 + PI * 1.35, -spin * 1.8 + PI * 1.82, stroke_st(c1.with_alpha(0.86), 1.8))
 
     // 24 polar voice-reactive spoke bars
     let spokes: u64 = 24u64
@@ -331,7 +339,7 @@ priv fn paint_radial(
         let p0 = ui.canvas.Pt.new(cx + std.f32.cos(ang) * r0, cy + std.f32.sin(ang) * r0)
         let p1 = ui.canvas.Pt.new(cx + std.f32.cos(ang) * r1, cy + std.f32.sin(ang) * r1)
         let tint = if i % 4u64 == 0u64 { c2 } else { c1 }
-        c.line(p0, p1, stroke_st(tint.with_alpha(0.45 + 0.50 * lvl), 2.1))
+        c.line(p0, p1, stroke_st(tint.with_alpha(0.50 + 0.48 * lvl), 2.1))
         i += 1u64
     }
 

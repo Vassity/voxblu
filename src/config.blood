@@ -178,11 +178,11 @@ pub fn accent_id(a: voxblu.config.AccentTheme) -> str {
 
 pub fn accent_label(a: voxblu.config.AccentTheme) -> str {
     match a {
-        .ElectricBlue => "Electric Blue"
-        .CyanPulse => "Cyan Pulse"
-        .BloodCoral => "Blood Coral"
-        .Aurora => "Aurora"
-        .Mono => "Mono"
+        .ElectricBlue => "Sky Blu"
+        .CyanPulse => "Seafoam"
+        .BloodCoral => "Coral"
+        .Aurora => "Matcha"
+        .Mono => "Ink"
     }
 }
 

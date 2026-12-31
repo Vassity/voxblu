@@ -1,0 +1,374 @@
+/// Bespoke VoxBlu controls themed strictly with `voxblu.ui.Palette` & `FontSlots`.
+/// Replaces `ui.kit.*` calls that previously leaked Blood's default red accent and sharp radii.
+namespace voxblu.ui
+
+@derive(Copy, Eq)
+pub enum VbBtnKind {
+    Primary
+    Secondary
+    Ghost
+    Danger
+}
+
+@derive(Copy, Eq)
+pub enum VbBtnSize {
+    Sm
+    Md
+}
+
+pub fn vb_button(
+    mut v: ui.View<voxblu.ui.Msg>,
+    key: str,
+    label: str,
+    kind: voxblu.ui.VbBtnKind,
+    size: voxblu.ui.VbBtnSize,
+    pal: voxblu.ui.Palette,
+    fonts: voxblu.ui.FontSlots,
+    move msg: voxblu.ui.Msg,
+) {
+    let h: f32 = if size is .Sm { 29.0 } else { 36.0 }
+    let pad_x: f32 = if size is .Sm { 11.0 } else { 16.0 }
+    let font_pt: f32 = if size is .Sm { 11.8 } else { 12.8 }
+    let rad: f32 = if size is .Sm { 9.0 } else { 11.0 }
+    let id = v.scope_id().child(key)
+
+    let (bg, hbg, pbg, fg, brd, hbrd, bw, grad, sh_a): (ui.Color, ui.Color, ui.Color, ui.Color, ui.Color, ui.Color, f32, Option<ui.Gradient>, f32) = match kind {
+        .Primary => {
+            let hi = ui.Color.mix_srgb(pal.accent, pal.accent2, 0.25)
+            let lo = pal.accent
+            (
+                lo,
+                ui.Color.mix_srgb(lo, pal.text, if pal.is_dark { 0.14 } else { 0.12 }),
+                ui.Color.mix_srgb(lo, ui.Color.from_rgb(0x000000u32, 1.0), 0.10),
+                pal.on_accent,
+                pal.accent2.with_alpha(if pal.is_dark { 0.35 } else { 0.20 }),
+                pal.accent2.with_alpha(0.55),
+                1.0,
+                Option.Some(ui.Gradient { from: hi, to: lo, vertical: true, rim_alpha: 0.12 }),
+                if pal.is_dark { 0.24 } else { 0.16 },
+            )
+        }
+        .Secondary => (
+            pal.card_alt,
+            pal.card_elev,
+            pal.pill_active,
+            pal.text,
+            pal.border_strong,
+            pal.accent.with_alpha(0.45),
+            1.0,
+            Option.None,
+            0.0,
+        )
+        .Ghost => (
+            ui.Color.clear(),
+            pal.row_hover,
+            pal.pill_bg,
+            pal.muted,
+            ui.Color.clear(),
+            pal.border,
+            0.0,
+            Option.None,
+            0.0,
+        )
+        .Danger => (
+            pal.err.with_alpha(0.14),
+            pal.err.with_alpha(0.24),
+            pal.err.with_alpha(0.32),
+            pal.err,
+            pal.err.with_alpha(0.36),
+            pal.err.with_alpha(0.60),
+            1.0,
+            Option.None,
+            0.0,
+        )
+    }
+
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(font_pt, fonts.ui_semi, .Center)
+        text_trim: .Cap
+        bg: .Some(bg)
+        hover_bg: .Some(hbg)
+        pressed_bg: .Some(pbg)
+        color: .Some(fg)
+        hover_color: .Some(if kind is .Ghost { pal.text } else { fg })
+        border: if bw > 0.0 { .Some(brd) } else { .None }
+        hover_border: if bw > 0.0 { .Some(hbrd) } else { .None }
+        border_w: bw
+        radius: rad
+        corners: .Squircle
+        gradient: grad
+        shadow_blur: if sh_a > 0.0 { 6.0 } else { 0.0 }
+        shadow_dy: if sh_a > 0.0 { 2.0 } else { 0.0 }
+        shadow_alpha: sh_a
+        pad: ui.Insets.xy(pad_x, 0.0)
+        focus_for: id
+    })
+    v.button_box(key, label, .Hug, .Fixed { pt: h }, st, move msg)
+}
+
+/// Compact capsule pill badge with optical vertical centering.
+pub fn vb_badge(
+    mut v: ui.View<voxblu.ui.Msg>,
+    key: str,
+    label: str,
+    fg: ui.Color,
+    bg: ui.Color,
+    fonts: voxblu.ui.FontSlots,
+) {
+    let st = v.style(ui.Style {
+        bg: .Some(bg)
+        corners: .Capsule
+        pad: ui.Insets.xy(9.0, 4.0)
+        font: ui.Font.aligned(10.5, fonts.ui_semi, .Center)
+        text_trim: .Cap
+        color: .Some(fg)
+    })
+    v.text(key, label, st)
+}
+
+/// Sleek VoxBlu capsule toggle switch with spring animation, zero red kit accent.
+pub fn vb_switch(
+    mut v: ui.View<voxblu.ui.Msg>,
+    key: str,
+    label: str,
+    checked: bool,
+    pal: voxblu.ui.Palette,
+    fonts: voxblu.ui.FontSlots,
+    move msg: voxblu.ui.Msg,
+) {
+    let track_w: f32 = 38.0
+    let track_h: f32 = 22.0
+    let knob_d: f32 = 16.0
+    let knob_x: f32 = if checked { track_w - knob_d - 3.0 } else { 3.0 }
+    let off_bg = if pal.is_dark { pal.card_elev } else { ui.Color.from_rgb(0xD6CFC2u32, 1.0) }
+    let knob_bg = if checked { pal.on_accent } else {
+        if pal.is_dark { pal.text } else { ui.Color.from_rgb(0xFFFDF9u32, 1.0) }
+    }
+    let response = motion.SNAP.enter
+
+    let row_st = v.style(ui.Style {
+        hover_bg: .Some(ui.Color.clear())
+        radius: 8.0
+        pad: ui.Insets.xy(0.0, 2.0)
+    })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 8.0, align: .Center, style: row_st }) { mut v =>
+        let track_st = v.style(ui.Style {
+            corners: .Capsule
+            bg: .Some(off_bg)
+            border: .Some(if checked { pal.accent.with_alpha(0.55) } else { pal.border_strong })
+            border_w: 1.0
+        })
+        v.stack("${key}-tr", ui.Box { w: .Fixed { pt: track_w }, h: .Fixed { pt: track_h }, style: track_st }) { mut v =>
+            let on_st = v.style(ui.Style {
+                corners: .Capsule
+                bg: .Some(pal.accent)
+                opacity: if checked { 1.0 } else { 0.0 }
+                transition: .Curve(response)
+            })
+            v.col("${key}-on", ui.Box { w: .Fill, h: .Fill, style: on_st }) { mut _v => () }
+            let rail_st = v.style(ui.Style {
+                pad: ui.Insets { left: knob_x, top: 3.0, right: track_w - knob_d - knob_x, bottom: 3.0 }
+            })
+            v.col("${key}-rl", ui.Box { w: .Fill, h: .Fill, style: rail_st }) { mut v =>
+                let knob_st = v.style(ui.Style {
+                    corners: .Circle
+                    bg: .Some(knob_bg)
+                    shadow_blur: 2.5
+                    shadow_dy: 1.0
+                    shadow_alpha: if pal.is_dark { 0.30 } else { 0.18 }
+                    transition: .Curve(response)
+                })
+                v.rect("${key}-kn", ui.Box { w: .Fixed { pt: knob_d }, h: .Fixed { pt: knob_d }, style: knob_st })
+            }
+        }
+        if !label.is_empty() {
+            v.text("${key}-lbl", label, v.style(ui.Style {
+                font: ui.Font.aligned(12.2, fonts.ui_med, .Left)
+                text_trim: .Cap
+                color: .Some(pal.text)
+            }))
+        }
+    }
+    v.describe_switch(checked)
+    v.on_click(move msg)
+}
+
+/// Sleek VoxBlu segmented control with animated elevated active pill.
+pub fn vb_segments(
+    mut v: ui.View<voxblu.ui.Msg>,
+    key: str,
+    labels: [str],
+    choice: u64,
+    width: f32,
+    pal: voxblu.ui.Palette,
+    fonts: voxblu.ui.FontSlots,
+    pick: |u64| -> voxblu.ui.Msg,
+) {
+    let n = labels.len()
+    if n == 0u64 { return }
+    let pad: f32 = 3.0
+    let item_w = (width - pad * 2.0) / n.to_f32()
+    let shell_st = v.style(ui.Style {
+        bg: .Some(pal.card_alt)
+        border: .Some(pal.border)
+        border_w: 1.0
+        radius: 10.0
+        corners: .Squircle
+        pad: ui.Insets.all(pad)
+    })
+    v.stack(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 32.0 }, style: shell_st }) { mut v =>
+        v.row("${key}-rail", ui.Box.fill()) { mut v =>
+            v.decorative()
+            if choice < n {
+                v.spacer("${key}-sp", .Fixed { pt: choice.to_f32() * item_w }, .Fill)
+                let thumb_st = v.style(ui.Style {
+                    bg: .Some(if pal.is_dark { pal.card_elev } else { pal.card_elev })
+                    border: .Some(pal.border_strong)
+                    border_w: 1.0
+                    radius: 7.5
+                    corners: .Squircle
+                    shadow_blur: 3.0
+                    shadow_dy: 1.0
+                    shadow_alpha: if pal.is_dark { 0.25 } else { 0.10 }
+                    transition: .Curve(motion.SNAP.enter)
+                })
+                v.rect("${key}-sel", ui.Box { w: .Fixed { pt: item_w }, h: .Fill, style: thumb_st })
+            }
+        }
+        v.row("${key}-items", ui.Box.fill()) { mut v =>
+            let i: u64 = 0u64
+            while i < n {
+                let lbl = labels[i]
+                let active = i == choice
+                let item_st = v.style(ui.Style {
+                    font: ui.Font.aligned(11.6, if active { fonts.ui_semi } else { fonts.ui_med }, .Center)
+                    text_trim: .Cap
+                    radius: 7.5
+                    corners: .Squircle
+                    bg: .Some(ui.Color.clear())
+                    hover_bg: .Some(if active { ui.Color.clear() } else { pal.row_hover })
+                    color: .Some(if active { pal.text } else { pal.muted })
+                    hover_color: .Some(pal.text)
+                })
+                v.button_box(lbl, lbl, .Fixed { pt: item_w }, .Fill, item_st, pick(i))
+                v.describe(if active { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+                i += 1u64
+            }
+        }
+    }
+}
+
+/// Styled VoxBlu single-line text input using `Palette` & `FontSlots`.
+pub fn vb_field(
+    mut v: ui.View<voxblu.ui.Msg>,
+    key: str,
+    placeholder: str,
+    f: ui.TextField,
+    pal: voxblu.ui.Palette,
+    fonts: voxblu.ui.FontSlots,
+    send: |move ui.FieldChange| -> voxblu.ui.Msg,
+) {
+    let id = v.scope_id().child(key)
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(12.5, fonts.ui_reg, .Left)
+        pad: ui.Insets.xy(12.0, 9.0)
+        radius: 10.0
+        corners: .Squircle
+        bg: .Some(pal.card_alt)
+        color: .Some(pal.text)
+        border: .Some(pal.border_strong)
+        hover_border: .Some(pal.accent.with_alpha(0.45))
+        border_w: 1.0
+        caret_ink: .Some(pal.accent)
+        focus_for: id
+    })
+    v.text_field(key, placeholder, f, .{ style: st }, |move c| send(move c))
+}
+
+/// Tactile raised keycap chips (think mechanical keyboard keycaps in Raycast/Linear).
+pub fn vb_keycap_row(
+    mut v: ui.View<voxblu.ui.Msg>,
+    key: str,
+    combo: str,
+    pal: voxblu.ui.Palette,
+    fonts: voxblu.ui.FontSlots,
+    accent_ring: bool,
+) {
+    let caps = voxblu.hotkey.split_keycaps(combo)
+    let cap_st = v.style(ui.Style {
+        bg: .Some(if accent_ring { pal.accent_soft } else { pal.card_elev })
+        border: .Some(if accent_ring { pal.accent.with_alpha(0.65) } else { pal.border_strong })
+        border_w: 1.0
+        radius: 7.0
+        corners: .Squircle
+        shadow_blur: 2.0
+        shadow_dy: 1.5
+        shadow_alpha: if pal.is_dark { 0.35 } else { 0.12 }
+        pad: ui.Insets.xy(9.0, 5.0)
+        font: ui.Font.aligned(11.0, fonts.tab_mono, .Center)
+        text_trim: .Cap
+        color: .Some(if accent_ring { pal.accent } else { pal.text })
+    })
+    let plus_st = v.style(ui.Style {
+        font: ui.Font.aligned(10.5, fonts.ui_med, .Center)
+        color: .Some(pal.subtle)
+    })
+    v.row(key, ui.Box { w: .Hug, h: .Hug, gap: 5.0, align: .Center }) { mut v =>
+        let i: u64 = 0u64
+        for cap in caps {
+            if i > 0u64 {
+                v.text("${key}-p-${i}", "+", plus_st)
+            }
+            v.text("${key}-k-${i}", cap, cap_st)
+            i += 1u64
+        }
+    }
+}
+
+/// Real clickable circular color swatches for VoxBlu's 5 curated accent palettes.
+pub fn vb_swatch_row(
+    mut v: ui.View<voxblu.ui.Msg>,
+    key: str,
+    app_theme: voxblu.config.AppTheme,
+    active_accent: voxblu.config.AccentTheme,
+    pal: voxblu.ui.Palette,
+    fonts: voxblu.ui.FontSlots,
+) {
+    let accents: [voxblu.config.AccentTheme; 5] = [
+        .ElectricBlue, .CyanPulse, .BloodCoral, .Aurora, .Mono
+    ]
+    v.row(key, ui.Box { w: .Hug, h: .Hug, gap: 10.0, align: .Center }) { mut v =>
+        let i: u64 = 0u64
+        while i < 5u64 {
+            let ac = accents[i]
+            let (c1, c2) = accent_pair_for(app_theme, ac)
+            let sel = ac == active_accent
+            let ring_st = v.style(ui.Style {
+                corners: .Circle
+                bg: .Some(if sel { c1.with_alpha(0.18) } else { ui.Color.clear() })
+                hover_bg: .Some(c1.with_alpha(0.14))
+                border: .Some(if sel { c1 } else { pal.border })
+                border_w: if sel { 1.8 } else { 1.0 }
+                pad: ui.Insets.all(3.0)
+            })
+            let dot_st = v.style(ui.Style {
+                corners: .Circle
+                gradient: .Some(ui.Gradient { from: c1, to: c2, vertical: false, rim_alpha: 0.14 })
+                shadow_blur: if sel { 4.0 } else { 0.0 }
+                shadow_dy: if sel { 1.0 } else { 0.0 }
+                shadow_alpha: if sel { 0.25 } else { 0.0 }
+            })
+            v.col("${key}-s-${i}", ui.Box { w: .Hug, h: .Hug, gap: 3.0, align: .Center }) { mut v =>
+                v.col("${key}-r-${i}", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: ring_st }) { mut v =>
+                    v.rect("${key}-d-${i}", ui.Box { w: .Fill, h: .Fill, style: dot_st })
+                }
+                v.on_click(.SelectAccent(i))
+                v.text("${key}-l-${i}", voxblu.config.accent_label(ac), v.style(ui.Style {
+                    font: ui.Font.aligned(9.8, if sel { fonts.ui_semi } else { fonts.ui_reg }, .Center)
+                    color: .Some(if sel { pal.text } else { pal.subtle })
+                }))
+            }
+            i += 1u64
+        }
+    }
+}

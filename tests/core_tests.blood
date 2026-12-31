@@ -203,3 +203,36 @@ test "catalog marks a single recommended default pack with concise metadata" {
     assert rec_count == 1u64
     assert packs[voxblu.models.recommended_pack_index()].recommended
 }
+
+test "themes meet WCAG AA contrast across Midnight and Warm Paper and all 5 accents" {
+    let themes: [voxblu.config.AppTheme; 2] = [.Dark, .Light]
+    let accents: [voxblu.config.AccentTheme; 5] = [.ElectricBlue, .CyanPulse, .BloodCoral, .Aurora, .Mono]
+    let ti: u64 = 0u64
+    while ti < 2u64 {
+        let th = themes[ti]
+        let ai: u64 = 0u64
+        while ai < 5u64 {
+            let ac = accents[ai]
+            let pal = voxblu.ui.palette(th, ac, 0.94)
+            // Body, muted, and subtle text must clear AA on card/sidebar/bg
+            assert voxblu.ui.contrast_ratio(pal.text, pal.card) >= 7.0
+            assert voxblu.ui.contrast_ratio(pal.muted, pal.card) >= 4.5
+            assert voxblu.ui.contrast_ratio(pal.subtle, pal.sidebar) >= 4.5
+            // Primary button ink must clear AA on accent background
+            assert voxblu.ui.contrast_ratio(pal.on_accent, pal.accent) >= 4.5
+            // Polishing indicator ink must clear AA on card/overlay surfaces
+            assert voxblu.ui.contrast_ratio(pal.polishing, pal.card) >= 4.5
+            // Overlay text must clear AA on opaque overlay color
+            let ov_solid = pal.overlay_bg.with_alpha(1.0)
+            assert voxblu.ui.contrast_ratio(pal.overlay_text, ov_solid) >= 7.0
+            ai += 1u64
+        }
+        ti += 1u64
+    }
+    // Updated human-friendly accent names
+    assert voxblu.config.accent_label(.ElectricBlue) == "Sky Blu"
+    assert voxblu.config.accent_label(.CyanPulse) == "Seafoam"
+    assert voxblu.config.accent_label(.BloodCoral) == "Coral"
+    assert voxblu.config.accent_label(.Aurora) == "Matcha"
+    assert voxblu.config.accent_label(.Mono) == "Ink"
+}

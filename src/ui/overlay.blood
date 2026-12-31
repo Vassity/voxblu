@@ -1,5 +1,6 @@
 /// Wayland layer-shell Overlay HUD (`zwlr_layer_shell_v1` via Blood `ui.Window.open_layer`).
 /// Stays non-activating (`keyboard: .None`) and 100% click-through (`ignores_mouse: true`).
+/// Features the live Blu companion inside pill presets and warm Midnight / Porcelain styling.
 namespace voxblu.ui
 
 pub struct OverlaySpec {
@@ -12,19 +13,19 @@ pub fn overlay_spec(cfg: voxblu.config.Config) -> voxblu.ui.OverlaySpec {
     let is_orb = cfg.overlay_preset is .PulseOrb || cfg.overlay_preset is .RadialHud
     let base_w: f32 = if is_orb {
         match cfg.overlay_size {
-            .Compact => 96.0
-            .Standard => 124.0
-            .Wide => 148.0
+            .Compact => 104.0
+            .Standard => 130.0
+            .Wide => 154.0
         }
     } else {
         match cfg.overlay_size {
-            .Compact => 280.0
-            .Standard => 380.0
-            .Wide => 480.0
+            .Compact => 300.0
+            .Standard => 404.0
+            .Wide => 504.0
         }
     }
-    let caption_h: f32 = if cfg.show_live_caption && !is_orb { 32.0 } else { 0.0 }
-    let base_h: f32 = if is_orb { base_w + 26.0 } else { 58.0 + caption_h }
+    let caption_h: f32 = if cfg.show_live_caption && !is_orb { 28.0 } else { 0.0 }
+    let base_h: f32 = if is_orb { base_w + 26.0 } else { 62.0 + caption_h }
     let opts = match cfg.overlay_position {
         .BottomCenter => ui.WaylandOptions { layer: .Some(.Overlay), bottom: .Some(28), exclusive_zone: -1, keyboard: .None }
         .TopCenter => ui.WaylandOptions { layer: .Some(.Overlay), top: .Some(28), exclusive_zone: -1, keyboard: .None }
@@ -50,6 +51,7 @@ pub fn open_overlay_window(cfg: voxblu.config.Config) -> ui.Window needs { ui.Wi
 pub fn draw_overlay<Msg>(
     mut v: ui.View<Msg>,
     cfg: voxblu.config.Config,
+    fonts: voxblu.ui.FontSlots,
     dict_state: voxblu.state.DictState,
     status_note: str,
     live_text: str,
@@ -62,52 +64,69 @@ pub fn draw_overlay<Msg>(
     let pal = palette(cfg.app_theme, cfg.accent_theme, cfg.overlay_opacity)
     let (c1, _) = state_accent(pal, dict_state)
     let is_orb = cfg.overlay_preset is .PulseOrb || cfg.overlay_preset is .RadialHud
-    let radius: f32 = if is_orb { sp.width * 0.5 } else { 24.0 }
+    let pad_outer: f32 = 8.0
 
     let card_st = v.style(ui.Style {
         bg: .Some(pal.overlay_bg)
-        border: .Some(c1.with_alpha(0.50))
-        border_w: 1.5
-        radius
-        pad: ui.Insets.xy(if is_orb { 8.0 } else { 14.0 }, if is_orb { 8.0 } else { 8.0 })
+        border: .Some(c1.with_alpha(if pal.is_dark { 0.48 } else { 0.44 }))
+        border_w: 1.4
+        corners: if is_orb { .Squircle } else { .Capsule }
+        radius: if is_orb { 32.0 } else { 32.0 }
+        shadow_blur: 10.0
+        shadow_dy: 4.0
+        shadow_alpha: if pal.is_dark { 0.34 } else { 0.16 }
+        pad: ui.Insets.xy(if is_orb { 10.0 } else { 16.0 }, if is_orb { 10.0 } else { 9.0 })
     })
 
-    let root_st = v.style(ui.Style { bg: .Some(ui.Color.clear()) })
+    let root_st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        pad: ui.Insets.all(pad_outer)
+    })
     v.col("ov-root", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: root_st }) { mut v =>
-        v.col("ov-card", ui.Box { w: .Fill, h: .Fill, gap: 4.0, align: .Center, justify: .Center, style: card_st }) { mut v =>
-            if cfg.show_live_caption && !is_orb {
-                let cap_text = if !live_text.is_empty() {
-                    live_text
-                } else if !status_note.is_empty() {
-                    status_note
-                } else {
-                    voxblu.state.state_label(dict_state)
+        if is_orb {
+            v.col("ov-card", ui.Box { w: .Fill, h: .Fill, gap: 4.0, align: .Center, justify: .Center, style: card_st }) { mut v =>
+                let anim_d: f32 = sp.width - 36.0
+                let p_preset = cfg.overlay_preset
+                let p_state = dict_state
+                v.canvas("ov-canvas", ui.Size { w: anim_d, h: anim_d }) { mut ctx, _t =>
+                    paint_preset(mut ctx, p_preset, anim_d, anim_d, phase, energy, ring, p_state, pal, preview_mode)
                 }
-                let cap_col = if !live_text.is_empty() {
-                    ui.Color.from_rgb(0xF8FAFCu32, 0.96)
-                } else {
-                    c1
-                }
-                let cap_st = v.style(ui.Style {
-                    font: ui.Font.aligned(12.0, 0u8, .Center)
-                    color: .Some(cap_col)
-                })
-                v.text("ov-cap", cap_text, cap_st)
-            }
-            let anim_h: f32 = if is_orb { sp.width - 16.0 } else { 42.0 }
-            let anim_w: f32 = if is_orb { sp.width - 16.0 } else { sp.width - 28.0 }
-            let p_preset = cfg.overlay_preset
-            let p_state = dict_state
-            v.canvas("ov-canvas", ui.Size { w: anim_w, h: anim_h }) { mut ctx, _t =>
-                paint_preset(mut ctx, p_preset, anim_w, anim_h, phase, energy, ring, p_state, pal, preview_mode)
-            }
-            if is_orb {
                 let badge_txt = if !status_note.is_empty() { status_note } else { voxblu.state.state_label(dict_state) }
-                let b_st = v.style(ui.Style {
-                    font: ui.Font.aligned(11.0, 0u8, .Center)
+                v.text("ov-orb-lbl", badge_txt, v.style(ui.Style {
+                    font: ui.Font.aligned(10.5, fonts.ui_semi, .Center)
+                    text_trim: .Cap
                     color: .Some(c1)
-                })
-                v.text("ov-orb-lbl", badge_txt, b_st)
+                }))
+            }
+        } else {
+            v.row("ov-card", ui.Box { w: .Fill, h: .Fill, gap: 10.0, align: .Center, style: card_st }) { mut v =>
+                let p_state = dict_state
+                v.canvas("ov-blu", ui.Size { w: 32.0, h: 32.0 }) { mut ctx, _t =>
+                    paint_blu_mark(mut ctx, 32.0, 32.0, phase, energy, p_state, pal, false)
+                }
+                v.col("ov-right", ui.Box { w: .Fill, gap: 2.0, justify: .Center }) { mut v =>
+                    if cfg.show_live_caption {
+                        let cap_text = if !live_text.is_empty() {
+                            live_text
+                        } else if !status_note.is_empty() {
+                            status_note
+                        } else {
+                            voxblu.state.state_label(dict_state)
+                        }
+                        let cap_col = if !live_text.is_empty() { pal.overlay_text } else { c1 }
+                        v.text("ov-cap", cap_text, v.style(ui.Style {
+                            font: ui.Font.aligned(12.0, fonts.ui_med, .Left)
+                            text_trim: .Cap
+                            color: .Some(cap_col)
+                        }))
+                    }
+                    let anim_w: f32 = std.num.max(80.0, sp.width - 96.0)
+                    let anim_h: f32 = 34.0
+                    let p_preset = cfg.overlay_preset
+                    v.canvas("ov-canvas", ui.Size { w: anim_w, h: anim_h }) { mut ctx, _t =>
+                        paint_preset(mut ctx, p_preset, anim_w, anim_h, phase, energy, ring, p_state, pal, preview_mode)
+                    }
+                }
             }
         }
     }

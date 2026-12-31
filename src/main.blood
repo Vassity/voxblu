@@ -9,6 +9,7 @@ priv enum RunMode {
 
 priv struct OverlayApp {
     pub cfg: voxblu.config.Config
+    pub fonts: voxblu.ui.FontSlots
     pub dict_state: voxblu.state.DictState
     pub status_note: str
     pub live_text: str
@@ -23,6 +24,7 @@ impl ui.App<u8> for voxblu.OverlayApp {
         voxblu.ui.draw_overlay(
             mut v,
             app.cfg,
+            app.fonts,
             app.dict_state,
             app.status_note,
             app.live_text,
@@ -638,6 +640,13 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
             let _ = voxblu.config.save_config(rt.cfg)
             reopen_overlay = true
         }
+        .SetTheme(t) => {
+            if !(rt.cfg.app_theme == t) {
+                rt.cfg.app_theme = t
+                let _ = voxblu.config.save_config(rt.cfg)
+                reopen_overlay = true
+            }
+        }
         .ResetConfig => {
             rt.cfg = voxblu.config.Config.default_config()
             let _ = voxblu.config.save_config(rt.cfg)
@@ -656,48 +665,57 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
 }
 
 priv fn run_headless_smoke() -> u8 needs { std.sys.Stdio } {
-    let cfg = voxblu.config.Config.default_config()
-    let pal = voxblu.ui.palette(cfg.app_theme, cfg.accent_theme, cfg.overlay_opacity)
-
-    // Render all 8 Dashboard tabs headlessly
+    let themes: [voxblu.config.AppTheme; 2] = [.Dark, .Light]
+    let accents: [voxblu.config.AccentTheme; 5] = [.ElectricBlue, .CyanPulse, .BloodCoral, .Aurora, .Mono]
     let tabs: [voxblu.ui.Tab; 8] = [.Start, .Models, .Audio, .Hotkey, .Overlay, .Dictionary, .History, .Settings]
-    let ti: u64 = 0u64
-    while ti < 8u64 {
-        let dm = voxblu.ui.DashboardModel { tab: tabs[ti], cfg: cfg.clone() }
-        dm.mics.push("default")
-        let dash_app = voxblu.DashApp { model: dm, pending: [] }
-        let dash_win = ui.Window.headless(.Dark)
-        let dash_sc = ui.Scene.open<voxblu.ui.Msg>(256u64, 960.0, 660.0)
-        let _ = dash_sc.step_outline(dash_app, mut dash_win, ui.OutlineText {})
-        dash_sc.close()
-        ti += 1u64
-    }
-
-    // Render all 5 overlay presets headlessly
     let presets: [voxblu.config.OverlayPreset; 5] = [.WaveformPill, .FlowingStrands, .LivingDots, .PulseOrb, .RadialHud]
-    let i: u64 = 0u64
-    while i < 5u64 {
-        let c = cfg.clone()
-        c.overlay_preset = presets[i]
-        let ov_app = voxblu.OverlayApp {
-            cfg: c.clone()
-            dict_state: .Listening
-            status_note: "Listening"
-            live_text: "Hello from VoxBlu"
-            phase: 1.4
-            energy: 0.72
-            ring: [0.1, 0.35, 0.65, 0.4, 0.8, 0.25]
-            preview_mode: true
+
+    let thi: u64 = 0u64
+    while thi < 2u64 {
+        let cfg = voxblu.config.Config.default_config()
+        cfg.app_theme = themes[thi]
+        cfg.accent_theme = accents[thi % 5u64]
+        let _pal = voxblu.ui.palette(cfg.app_theme, cfg.accent_theme, cfg.overlay_opacity)
+
+        // Render all 8 Dashboard tabs headlessly under both Midnight & Warm Paper themes
+        let ti: u64 = 0u64
+        while ti < 8u64 {
+            let dm = voxblu.ui.DashboardModel { tab: tabs[ti], cfg: cfg.clone() }
+            dm.mics.push("default")
+            let dash_app = voxblu.DashApp { model: dm, pending: [] }
+            let dash_win = ui.Window.headless(voxblu.ui.ui_theme(cfg.app_theme))
+            let dash_sc = ui.Scene.open<voxblu.ui.Msg>(256u64, 1020.0, 700.0)
+            let _ = dash_sc.step_outline(dash_app, mut dash_win, ui.OutlineText {})
+            dash_sc.close()
+            ti += 1u64
         }
-        let sp = voxblu.ui.overlay_spec(c)
-        let ov_win = ui.Window.headless(.Dark)
-        let ov_sc = ui.Scene.open<u8>(128u64, sp.width, sp.height)
-        let _ = ov_sc.step_outline(ov_app, mut ov_win, ui.OutlineText {})
-        ov_sc.close()
-        i += 1u64
+
+        // Render all 5 overlay presets headlessly under both themes
+        let i: u64 = 0u64
+        while i < 5u64 {
+            let c = cfg.clone()
+            c.overlay_preset = presets[i]
+            let ov_app = voxblu.OverlayApp {
+                cfg: c.clone()
+                fonts: voxblu.ui.FontSlots {}
+                dict_state: .Listening
+                status_note: "Listening"
+                live_text: "Hello from VoxBlu"
+                phase: 1.4
+                energy: 0.72
+                ring: [0.1, 0.35, 0.65, 0.4, 0.8, 0.25]
+                preview_mode: true
+            }
+            let sp = voxblu.ui.overlay_spec(c)
+            let ov_win = ui.Window.headless(voxblu.ui.ui_theme(c.app_theme))
+            let ov_sc = ui.Scene.open<u8>(128u64, sp.width, sp.height)
+            let _ = ov_sc.step_outline(ov_app, mut ov_win, ui.OutlineText {})
+            ov_sc.close()
+            i += 1u64
+        }
+        thi += 1u64
     }
-    let _ = pal
-    std.sys.Stdio.eprintln("voxblu headless smoke: OK (dashboard + 5 overlay presets rendered)")
+    std.sys.Stdio.eprintln("voxblu headless smoke: OK (8 tabs x 2 themes + 5 overlay presets x 2 themes rendered)")
     0u8
 }
 
@@ -787,19 +805,21 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
 
     let dash_app = voxblu.DashApp { model: dm, pending: [] }
     let dash_win = ui.Window.open(
-        960.0,
-        660.0,
+        1020.0,
+        700.0,
         "VoxBlu",
         voxblu.ui.ui_theme(rt.cfg.app_theme),
-        ui.SurfaceMode.Standard { start_hidden: !(mode is .Gui), min_w_pt: 780.0, min_h_pt: 520.0 },
+        ui.SurfaceMode.Standard { start_hidden: !(mode is .Gui), min_w_pt: 880.0, min_h_pt: 580.0 },
     )
-    let dash_sc = ui.Scene.open<voxblu.ui.Msg>(512u64, 960.0, 660.0)
+    dash_app.model.fonts = voxblu.ui.register_fonts(mut dash_win)
+    let dash_sc = ui.Scene.open<voxblu.ui.Msg>(512u64, 1020.0, 700.0)
     defer {
         dash_sc.close()
         if dash_win.is_open() { dash_win.close() }
     }
 
     let ov_win = voxblu.ui.open_overlay_window(rt.cfg)
+    let ov_fonts = voxblu.ui.register_fonts(mut ov_win)
     let ov_layer = ov_win.uses_layer_shell()
     let ov_sp = voxblu.ui.overlay_spec(rt.cfg)
     let ov_sc = ui.Scene.open<u8>(192u64, ov_sp.width, ov_sp.height)
@@ -1047,6 +1067,7 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
             ov_sc.close()
             if ov_win.is_open() { ov_win.close() }
             ov_win = voxblu.ui.open_overlay_window(rt.cfg)
+            ov_fonts = voxblu.ui.register_fonts(mut ov_win)
             ov_layer = ov_win.uses_layer_shell()
             ov_sp = voxblu.ui.overlay_spec(rt.cfg)
             ov_sc = ui.Scene.open<u8>(192u64, ov_sp.width, ov_sp.height)
@@ -1066,9 +1087,10 @@ priv fn run_app(mode: voxblu.RunMode) -> u8 needs { voxblu.host.Host, ui.WindowH
             let ov_e = if pv { voxblu.ui.synth_voice(rt.phase, 0.0) } else { rt.meter.peak }
             let ov_app = voxblu.OverlayApp {
                 cfg: rt.cfg.clone()
+                fonts: ov_fonts
                 dict_state: ov_st
                 status_note: rt.status_note.clone()
-                live_text: if pv { "VoxBlu live streaming preview..." } else { rt.tb.display_text() }
+                live_text: if pv { "VoxBlu live streaming preview…" } else { rt.tb.display_text() }
                 phase: rt.phase
                 energy: ov_e
                 ring: rt.wave_ring.clone()
