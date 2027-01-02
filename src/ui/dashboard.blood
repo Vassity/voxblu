@@ -873,8 +873,8 @@ priv fn draw_start(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
         }
         v.row("sh-spd-r", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
             let lt_hint = match m.cfg.live_typing {
-                .LiveStream => "Live Stream writes & revises words in real time as you speak (Antigravity-style)."
-                .LiveWords => "Live Words types each finished phrase immediately as you speak."
+                .LiveStream => "Live Stream writes & revises words token-by-token right at your cursor as you speak."
+                .LiveWords => "Live Words writes stabilized words right at your cursor as you speak (~0.5s, low flicker)."
                 .CaptionOnly => "HUD Only displays real-time captions on screen without pasting or typing into apps."
                 .OnStop => "On Stop shows live HUD words while speaking, then pastes cleanly on stop."
             }
@@ -883,6 +883,9 @@ priv fn draw_start(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
                 v.spacer("sh-spd-sp", .Fill, .Fixed { pt: 1.0 })
                 vb_badge(mut v, "sh-spd", "Last: ${format_speed(m.last_audio_ms, m.last_transcribe_ms)}", pal.ok, pal.ok.with_alpha(0.14), fonts)
             }
+        }
+        if m.cfg.trigger_mode is .PushToTalk && voxblu.hotkey.combo_has_modifiers(combo) && m.session_kind.starts_with("wayland") && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
+            v.text("sh-ptt-tip", "Wayland tip: holding ${combo} can swallow live typing while keys are pressed — use Toggle, Hands-Free, Always-On, or a single key (F9) so words write live at your cursor.", v.style(ui.Style { font: ui.Font.aligned(10.8, fonts.ui_med, .Left), color: .Some(pal.warn) }))
         }
     }
 
@@ -1996,8 +1999,8 @@ priv fn draw_hotkey(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, 
             v.text("hl-h", "Writing mode", h_st)
             let lt_desc = match m.cfg.live_typing {
                 .OnStop => "Live words appear on the HUD while speaking, then paste once when you stop — cleanest punctuation."
-                .LiveWords => "Types each committed phrase into the focused window as you speak, with zero flicker."
-                .LiveStream => "Antigravity-style live feedback: writes & revises words while you speak. TinyASR streams token-by-token; ONNX engines flush phrases on pause."
+                .LiveWords => "Writes stabilized words straight into your focused window as you speak (~0.5s, minimal edits)."
+                .LiveStream => "Antigravity-style live feedback: writes & revises words token-by-token right at your cursor. TinyASR streams live; ONNX engines flush phrases on pause."
                 .CaptionOnly => "Pure live subtitles on the floating HUD & Start Live Feed — never touches your clipboard or types into apps."
             }
             v.text("hl-s", lt_desc, m_st)
@@ -2005,6 +2008,9 @@ priv fn draw_hotkey(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, 
         vb_segments(mut v, "hl-seg", if narrow { ["Stop", "Words", "Stream", "HUD"] } else { ["On Stop", "Live Words", "Live Stream", "HUD Only"] }, lt_ix, std.num.min(410.0, inner_w), pal, fonts) { ix => .SelectLiveTyping(ix) }
         if !is_mac && m.session_kind.starts_with("wayland") && !m.has_wtype && !m.has_ydotool && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
             v.text("hl-warn", "Tip: install wtype (or ydotool) so live words type directly into other apps. Until then, words stream inside the HUD & Start Live Feed.", v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.ui_med, .Left), color: .Some(pal.warn) }))
+        }
+        if !is_mac && m.session_kind.starts_with("wayland") && (m.cfg.trigger_mode is .PushToTalk) && voxblu.hotkey.combo_has_modifiers(combo) && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
+            v.text("hl-ptt-warn", "Wayland tip: holding modifier PTT (${combo}) can block live typing while keys are held down — use Toggle, Hands-Free, Always-On, or a single key (F9) for real-time typing in external apps.", v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.ui_med, .Left), color: .Some(pal.warn) }))
         }
     }
 

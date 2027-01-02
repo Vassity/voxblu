@@ -36,10 +36,12 @@ pub fn state_label(s: voxblu.state.DictState) -> str {
     }
 }
 
-/// Tracks committed words and open partial words from TinyASR streaming JSON events.
+/// Tracks committed words, stabilized open partial words, and raw streaming tail from TinyASR JSON events.
 /// Correctly handles `replace` (from tinypar full-context paragraphs at finish) without duplication.
 pub struct TranscriptBuffer {
     pub committed: str = ""
+    pub partial_open: str = ""
+    pub partial_tail: str = ""
     pub partial: str = ""
     pub eou_prob: f32 = 0.0
 }
@@ -50,8 +52,17 @@ pub fn TranscriptBuffer.new() -> voxblu.state.TranscriptBuffer {
 
 pub fn TranscriptBuffer.clear(mut tb: voxblu.state.TranscriptBuffer) {
     tb.committed = ""
+    tb.partial_open = ""
+    tb.partial_tail = ""
     tb.partial = ""
     tb.eou_prob = 0.0
+}
+
+/// Returns committed + stabilized re-decoded words (`open`), ideal for low-flicker live typing at the cursor.
+pub fn TranscriptBuffer.stable_text(tb: voxblu.state.TranscriptBuffer) -> str {
+    if tb.committed.is_empty() { return tb.partial_open.clone() }
+    if tb.partial_open.is_empty() { return tb.committed.clone() }
+    "${tb.committed} ${tb.partial_open}"
 }
 
 pub fn TranscriptBuffer.display_text(tb: voxblu.state.TranscriptBuffer) -> str {
@@ -147,6 +158,8 @@ pub fn TranscriptBuffer.apply_json(mut tb: voxblu.state.TranscriptBuffer, json: 
         if ev.contains("\"type\":\"replace\"") {
             let txt = extract_words_text(ev)
             tb.committed = txt
+            tb.partial_open = ""
+            tb.partial_tail = ""
             tb.partial = ""
         } else if ev.contains("\"type\":\"commit\"") {
             let txt = extract_words_text(ev)
@@ -156,9 +169,31 @@ pub fn TranscriptBuffer.apply_json(mut tb: voxblu.state.TranscriptBuffer, json: 
                 }
                 tb.committed.push(txt)
             }
+            tb.partial_open = ""
+            tb.partial_tail = ""
             tb.partial = ""
         } else if ev.contains("\"type\":\"partial\"") {
-            tb.partial = extract_words_text(ev)
+            match try { ev.find("\"tail\":")? } {
+                .Ok(tidx) => {
+                    let open_txt = extract_words_text(ev[0..tidx])
+                    let tail_txt = extract_words_text(ev[tidx..ev.len()])
+                    tb.partial_open = open_txt.clone()
+                    tb.partial_tail = tail_txt.clone()
+                    if open_txt.is_empty() {
+                        tb.partial = tail_txt
+                    } else if tail_txt.is_empty() {
+                        tb.partial = open_txt
+                    } else {
+                        tb.partial = "${open_txt} ${tail_txt}"
+                    }
+                }
+                .Err(_) => {
+                    let open_txt = extract_words_text(ev)
+                    tb.partial_open = open_txt.clone()
+                    tb.partial_tail = ""
+                    tb.partial = open_txt
+                }
+            }
         } else if ev.contains("\"type\":\"eou\"") {
             if (try { ev.find("\"p\":")? }) is .Ok(pidx) {
                 let s = ev[(pidx + 4u64)..ev.len()]

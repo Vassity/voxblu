@@ -155,17 +155,26 @@ test "catalog URLs are valid HTTPS and all 6 engines have speed and quality scor
 test "event merger handles commit, partial, eou, and tinypar replace without duplication" {
     let tb = voxblu.state.TranscriptBuffer.new()
     tb.apply_json("[{\"type\":\"partial\",\"open\":[{\"text\":\"hello\"}],\"tail\":[{\"text\":\"wor\"}]}]")
+    assert tb.stable_text() == "hello"
+    assert tb.partial_open == "hello"
+    assert tb.partial_tail == "wor"
     assert tb.display_text() == "hello wor"
     tb.apply_json("[{\"type\":\"commit\",\"words\":[{\"text\":\"Hello,\"},{\"text\":\"world.\"}]}]")
     assert tb.display_text() == "Hello, world."
+    assert tb.stable_text() == "Hello, world."
     assert tb.partial == ""
+    assert tb.partial_open == ""
+    assert tb.partial_tail == ""
     tb.apply_json("[{\"type\":\"eou\",\"at\":2.4,\"p\":0.92}]")
     assert tb.eou_prob > 0.9
     tb.apply_json("[{\"type\":\"partial\",\"open\":[{\"text\":\"next\"}]}]")
     assert tb.display_text() == "Hello, world. next"
+    assert tb.stable_text() == "Hello, world. next"
     // Full-context replace from tinypar must overwrite committed words cleanly and clear partial
     tb.apply_json("[{\"type\":\"replace\",\"words\":[{\"text\":\"Hello,\"},{\"text\":\"world.\"},{\"text\":\"\\n\\n\"},{\"text\":\"Next.\"}]}]")
     assert tb.partial == ""
+    assert tb.partial_open == ""
+    assert tb.partial_tail == ""
     assert tb.final_text() == "Hello, world.\n\n Next." || tb.final_text().contains("Hello, world.")
     assert tb.final_text().contains("Next.")
     // Must not duplicate "Hello, world."

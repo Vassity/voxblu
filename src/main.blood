@@ -445,10 +445,12 @@ priv fn flush_audio_into_asr(mut rt: voxblu.Runtime) needs { voxblu.host.Host } 
 }
 
 priv fn build_live_target(rt: voxblu.Runtime) -> str {
+    // LiveStream includes raw tail tokens for instant word-by-word feedback;
+    // LiveWords uses committed + stabilized second-pass `open` words so external apps receive live text immediately with low flicker.
     let raw = if rt.cfg.live_typing is .LiveStream {
         rt.tb.display_text().trim().clone()
     } else {
-        rt.tb.committed.trim().clone()
+        rt.tb.stable_text().trim().clone()
     }
     if raw.is_empty() { return "" }
     let do_fillers = rt.cfg.strip_fillers && (rt.cfg.live_typing is .LiveWords)
@@ -506,7 +508,7 @@ priv fn sync_live_typing(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardMode
         return
     }
 
-    let throttle_ms: i64 = if rt.cfg.live_typing is .LiveStream { 130i64 } else { 90i64 }
+    let throttle_ms: i64 = if rt.cfg.live_typing is .LiveStream { 130i64 } else { 120i64 }
     if now - rt.live_last_emit_ms < throttle_ms { return }
     let desired = build_live_target(rt)
     if desired.is_empty() || desired == rt.live_emitted { return }
@@ -523,7 +525,10 @@ priv fn sync_live_typing(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardMode
         if voxblu.host.live_diff_type(diff.backspaces, diff.insert) {
             rt.live_emitted = desired.clone()
             rt.last_transcript = desired.clone()
-            rt.last_paste_status = if rt.cfg.live_typing is .LiveStream { "Live streaming" } else { "Live typing" }
+            rt.last_paste_status = if rt.cfg.live_typing is .LiveStream { "Live streaming" } else { "Live words" }
+            rt.dirty_dash = true
+        } else {
+            rt.last_paste_status = "Live type unavailable (paste on stop)"
             rt.dirty_dash = true
         }
     }
