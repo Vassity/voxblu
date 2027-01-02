@@ -448,6 +448,21 @@ test "live diff computes minimal UTF-8 backspace and insert edits" {
     assert voxblu.state.format_utterance_out("Hello.", false, false) == "Hello."
     assert voxblu.state.format_utterance_out("Hello.", true, false) == "Hello. "
     assert voxblu.state.format_utterance_out("   ", true, true) == ""
+    // LiveWordGate holds back active/unstable words and releases settled words without flicker
+    let g = voxblu.state.LiveWordGate.new()
+    assert g.advance("Hello", true, 100i64, 450i64) == ""
+    assert g.advance("Hello, this", true, 300i64, 450i64) == ""
+    assert g.advance("Hello, this is", true, 600i64, 450i64) == ""
+    assert g.advance("Hello, this is a", true, 800i64, 450i64) == "Hello, this"
+    assert g.advance("Hello, this is a test", true, 1100i64, 450i64) == "Hello, this is"
+    // Changing an earlier word resets downstream timers cleanly
+    assert g.advance("Hello, that is a test", true, 1200i64, 450i64) == "Hello,"
+    // Once tail clears and settle_ms elapses, settled words emit before the newly punctuated word
+    assert g.advance("Hello, that is a test.", false, 1600i64, 450i64) == "Hello,"
+    assert g.advance("Hello, that is a test.", false, 1700i64, 450i64) == "Hello, that is a"
+    assert g.advance("Hello, that is a test.", false, 2050i64, 450i64) == "Hello, that is a test."
+    g.clear()
+    assert g.advance("New", false, 2000i64, 450i64) == ""
 }
 
 test "catalog marks a single recommended default pack with concise metadata" {

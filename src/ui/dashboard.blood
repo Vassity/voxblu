@@ -2064,7 +2064,7 @@ priv fn draw_input(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
         radio_option_card(
             mut v, "lt-words",
             "Live stabilized",
-            "Writes confirmed words at your cursor (~0.5s delay, fewer edits).",
+            "Waits until each word is finished, then types it cleanly with no mid-word deletes.",
             m.cfg.live_typing is .LiveWords, pal, fonts, .SelectLiveTyping(1u64),
         )
         radio_option_card(

@@ -70,6 +70,7 @@ priv struct Runtime {
     pub ext_pcm: Vec<f32> = []
     pub live_emitted: str = ""
     pub live_last_emit_ms: i64 = 0i64
+    pub live_gate: voxblu.state.LiveWordGate = voxblu.state.LiveWordGate.new()
     pub ext_phrase_voice_seen: bool = false
     pub active_lang_resolved: str = "en"
     pub last_paste_status: str = ""
@@ -180,6 +181,7 @@ priv fn cancel_capture(mut rt: voxblu.Runtime) needs { voxblu.host.Host } {
     rt.paused_at_ms = 0i64
     rt.live_emitted = ""
     rt.live_last_emit_ms = 0i64
+    rt.live_gate.clear()
     rt.ext_phrase_voice_seen = false
     rt.dict_state = .Idle
     rt.status_note = "Cancelled"
@@ -362,6 +364,7 @@ priv fn begin_capture(mut rt: voxblu.Runtime) -> bool needs { voxblu.host.Host }
     rt.last_voice_ms = now_ms
     rt.live_emitted = ""
     rt.live_last_emit_ms = 0i64
+    rt.live_gate.clear()
     rt.ext_phrase_voice_seen = false
     rt.preview_until_ms = 0i64
     rt.status_note = ""
@@ -451,13 +454,21 @@ priv fn flush_audio_into_asr(mut rt: voxblu.Runtime) needs { voxblu.host.Host } 
     }
 }
 
-priv fn build_live_target(rt: voxblu.Runtime) -> str {
+priv fn build_live_target(mut rt: voxblu.Runtime, now: i64) -> str {
     // LiveStream includes raw tail tokens for instant word-by-word feedback;
-    // LiveWords uses committed + stabilized second-pass `open` words so external apps receive live text immediately with low flicker.
+    // LiveWords gates `partial_open` with per-word dwell time (450ms) and holds back the word adjacent to `partial_tail`
+    // so external apps receive finished words cleanly with zero mid-word delete-and-retype.
     let raw = if rt.cfg.live_typing is .LiveStream {
         rt.tb.display_text().trim().clone()
     } else {
-        rt.tb.stable_text().trim().clone()
+        let settled_open = rt.live_gate.advance(rt.tb.partial_open, !rt.tb.partial_tail.is_empty(), now, 450i64)
+        if rt.tb.committed.is_empty() {
+            settled_open
+        } else if settled_open.is_empty() {
+            rt.tb.committed.trim().clone()
+        } else {
+            "${rt.tb.committed.trim()} ${settled_open}"
+        }
     }
     if raw.is_empty() { return "" }
     let do_fillers = rt.cfg.strip_fillers && (rt.cfg.live_typing is .LiveWords)
@@ -537,10 +548,15 @@ priv fn sync_live_typing(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardMode
         return
     }
 
-    let throttle_ms: i64 = if rt.cfg.live_typing is .LiveStream { 130i64 } else { 120i64 }
+    let throttle_ms: i64 = if rt.cfg.live_typing is .LiveStream { 130i64 } else { 100i64 }
     if now - rt.live_last_emit_ms < throttle_ms { return }
-    let desired = build_live_target(rt)
+    let desired = build_live_target(mut rt, now)
     if desired.is_empty() || desired == rt.live_emitted { return }
+    let diff = voxblu.state.compute_live_diff(rt.live_emitted, desired)
+    // In LiveWords mode, append only finished forward words — never visibly delete & retype mid-sentence.
+    if (rt.cfg.live_typing is .LiveWords) && (diff.backspaces > 0 || diff.insert.is_empty()) {
+        return
+    }
     rt.live_last_emit_ms = now
 
     if rt.test_in_app {
@@ -550,7 +566,6 @@ priv fn sync_live_typing(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardMode
         rt.hotkey_last_event = "Live writing: ${desired}"
         rt.dirty_dash = true
     } else {
-        let diff = voxblu.state.compute_live_diff(rt.live_emitted, desired)
         if voxblu.host.live_diff_type(diff.backspaces, diff.insert) {
             rt.live_emitted = desired.clone()
             rt.last_transcript = desired.clone()
@@ -594,6 +609,7 @@ priv fn reopen_continuous_session(mut rt: voxblu.Runtime) needs { voxblu.host.Ho
     rt.ext_pcm.clear()
     rt.live_emitted = ""
     rt.live_last_emit_ms = 0i64
+    rt.live_gate.clear()
     rt.ext_phrase_voice_seen = false
     rt.speech_seen = false
     rt.paused_at_ms = 0i64
@@ -718,6 +734,7 @@ priv fn finish_capture_mode(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardM
     let in_app_test = rt.test_in_app
     let already_live = rt.live_emitted.clone()
     rt.live_emitted = ""
+    rt.live_gate.clear()
     rt.ext_phrase_voice_seen = false
     if !keep_listening {
         rt.test_in_app = false

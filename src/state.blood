@@ -563,3 +563,66 @@ pub fn should_defer_live_type_for_ptt(
 ) -> bool {
     is_wayland && !in_app_test && trigger_was_ptt && ptt_combo_has_mods
 }
+
+/// Per-word stability gate for `Live stabilized` typing.
+/// Tracks when each word in TinyASR's `partial_open` last changed, holds back the active word
+/// adjacent to `partial_tail`, and only releases finished words after `settle_ms` unchanged.
+pub struct LiveWordGate {
+    pub prev_words: Vec<str> = []
+    pub since_ms: Vec<i64> = []
+}
+
+pub fn LiveWordGate.new() -> voxblu.state.LiveWordGate {
+    voxblu.state.LiveWordGate {}
+}
+
+pub fn LiveWordGate.clear(mut g: voxblu.state.LiveWordGate) {
+    g.prev_words.clear()
+    g.since_ms.clear()
+}
+
+priv fn split_ws_words(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for tok in text.split(" ") {
+        let t = tok.trim()
+        if !t.is_empty() {
+            out.push(t.clone())
+        }
+    }
+    out
+}
+
+pub fn LiveWordGate.advance(mut g: voxblu.state.LiveWordGate, open_text: str, has_tail: bool, now_ms: i64, settle_ms: i64) -> str {
+    let cur = split_ws_words(open_text)
+    let new_since: Vec<i64> = []
+    let prefix_ok = true
+    let i: u64 = 0u64
+    while i < cur.len() {
+        if prefix_ok && i < g.prev_words.len() && g.prev_words[i] == cur[i] && i < g.since_ms.len() {
+            new_since.push(g.since_ms[i])
+        } else {
+            prefix_ok = false
+            new_since.push(now_ms)
+        }
+        i += 1u64
+    }
+    g.prev_words = cur.clone()
+    g.since_ms = new_since.clone()
+
+    let emit_n: u64 = 0u64
+    let max_n = if has_tail && cur.len() > 0u64 { cur.len() - 1u64 } else { cur.len() }
+    while emit_n < max_n {
+        if now_ms - new_since[emit_n] < settle_ms {
+            break
+        }
+        emit_n += 1u64
+    }
+    if emit_n == 0u64 { return "" }
+    let emit_words: Vec<str> = []
+    let k: u64 = 0u64
+    while k < emit_n {
+        emit_words.push(cur[k].clone())
+        k += 1u64
+    }
+    std.text.join(emit_words, " ")
+}
