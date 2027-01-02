@@ -260,7 +260,11 @@ priv fn paste_last_transcript(mut rt: voxblu.Runtime) needs { voxblu.host.Host }
 }
 
 priv fn effective_paste_delay_ms(rt: voxblu.Runtime) -> i32 {
-    let combo = voxblu.hotkey.active_combo(rt.cfg)
+    let combo = if rt.last_trigger_ptt && !rt.cfg.ptt_hotkey.trim().is_empty() {
+        rt.cfg.ptt_hotkey.clone()
+    } else {
+        voxblu.hotkey.active_combo(rt.cfg)
+    }
     let is_ptt = (rt.cfg.trigger_mode is .PushToTalk) || rt.last_trigger_ptt
     if is_ptt && voxblu.hotkey.combo_has_modifiers(combo) && rt.cfg.paste_delay_ms < 220 {
         220
@@ -461,10 +465,21 @@ priv fn sync_live_typing(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardMode
     if !(rt.dict_state is .Listening) { return }
     if rt.cfg.live_typing is .OnStop { return }
     let caption_only = rt.cfg.live_typing is .CaptionOnly
+    let defer_ptt_mods = voxblu.state.should_defer_live_type_for_ptt(
+        dm.session_kind.starts_with("wayland"),
+        rt.test_in_app,
+        rt.last_trigger_ptt,
+        voxblu.hotkey.combo_has_modifiers(rt.cfg.ptt_hotkey),
+    )
 
     if rt.cfg.active_engine != "tinyasr" {
         // Phrase-on-pause streaming for offline sherpa-onnx engines (updates both app & HUD live caption)
         if rt.ext_phrase_voice_seen && rt.ext_pcm.len() >= 16000u64 && (now - rt.last_voice_ms) >= 650i64 {
+            if defer_ptt_mods && !caption_only {
+                rt.last_paste_status = "Live HUD (release to paste — chord held)"
+                rt.dirty_dash = true
+                return
+            }
             let pcm = rt.ext_pcm.clone()
             rt.ext_pcm.clear()
             rt.ext_phrase_voice_seen = false
@@ -504,6 +519,13 @@ priv fn sync_live_typing(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardMode
     }
 
     if caption_only {
+        rt.dirty_dash = true
+        return
+    }
+
+    if defer_ptt_mods {
+        // Keep streaming inside the floating HUD & Start Live Feed; deliver the full clean sentence once modifiers are released.
+        rt.last_paste_status = "Live HUD (release to paste — chord held)"
         rt.dirty_dash = true
         return
     }
@@ -1095,6 +1117,7 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
             match voxblu.state.plan_trigger(rt.dict_state, .Toggle) {
                 .BeginCapture => {
                     rt.test_in_app = dm.tab is .Hotkey
+                    rt.last_trigger_ptt = false
                     rt.hotkey_last_src = if dm.tab is .Hotkey { "Button test" } else { "Dashboard" }
                     let _ = begin_capture(mut rt)
                 }
@@ -2054,6 +2077,7 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
                         match voxblu.state.plan_trigger(rt.dict_state, .Toggle) {
                             .BeginCapture => {
                                 rt.test_in_app = false
+                                rt.last_trigger_ptt = false
                                 rt.hotkey_last_src = "Global IPC"
                                 rt.hotkey_last_event = "Global shortcut fired (toggle)"
                                 let _ = begin_capture(mut rt)

@@ -538,3 +538,14 @@ pub fn compute_live_diff(emitted: str, desired: str) -> voxblu.state.LiveDiff {
     let insert = if dp < desired.len() { desired[dp..desired.len()].clone() } else { "" }
     LiveDiff { backspaces, insert }
 }
+
+/// Guards Wayland virtual-keyboard live typing against held modifier PTT chords (e.g. Ctrl+Alt+Space),
+/// which cause compositors like Hyprland to turn virtual letters into shortcuts while letting punctuation through.
+pub fn should_defer_live_type_for_ptt(
+    is_wayland: bool,
+    in_app_test: bool,
+    trigger_was_ptt: bool,
+    ptt_combo_has_mods: bool,
+) -> bool {
+    is_wayland && !in_app_test && trigger_was_ptt && ptt_combo_has_mods
+}

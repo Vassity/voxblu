@@ -884,8 +884,8 @@ priv fn draw_start(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
                 vb_badge(mut v, "sh-spd", "Last: ${format_speed(m.last_audio_ms, m.last_transcribe_ms)}", pal.ok, pal.ok.with_alpha(0.14), fonts)
             }
         }
-        if m.cfg.trigger_mode is .PushToTalk && voxblu.hotkey.combo_has_modifiers(combo) && m.session_kind.starts_with("wayland") && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
-            v.text("sh-ptt-tip", "Wayland tip: holding ${combo} can swallow live typing while keys are pressed — use Toggle, Hands-Free, Always-On, or a single key (F9) so words write live at your cursor.", v.style(ui.Style { font: ui.Font.aligned(10.8, fonts.ui_med, .Left), color: .Some(pal.warn) }))
+        if (m.last_paste_status.starts_with("Live HUD") || (m.cfg.trigger_mode is .PushToTalk && voxblu.hotkey.combo_has_modifiers(m.cfg.ptt_hotkey))) && m.session_kind.starts_with("wayland") && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
+            v.text("sh-ptt-tip", "Wayland tip: holding ${m.cfg.ptt_hotkey} blocks live letters in other apps, so VoxBlu pastes cleanly on release. For real-time typing at your cursor, bind a Toggle key (voxblu-ctl toggle) or use a single PTT key (e.g. F9).", v.style(ui.Style { font: ui.Font.aligned(10.8, fonts.ui_med, .Left), color: .Some(pal.warn) }))
         }
     }
 
@@ -2009,8 +2009,8 @@ priv fn draw_hotkey(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, 
         if !is_mac && m.session_kind.starts_with("wayland") && !m.has_wtype && !m.has_ydotool && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
             v.text("hl-warn", "Tip: install wtype (or ydotool) so live words type directly into other apps. Until then, words stream inside the HUD & Start Live Feed.", v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.ui_med, .Left), color: .Some(pal.warn) }))
         }
-        if !is_mac && m.session_kind.starts_with("wayland") && (m.cfg.trigger_mode is .PushToTalk) && voxblu.hotkey.combo_has_modifiers(combo) && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
-            v.text("hl-ptt-warn", "Wayland tip: holding modifier PTT (${combo}) can block live typing while keys are held down — use Toggle, Hands-Free, Always-On, or a single key (F9) for real-time typing in external apps.", v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.ui_med, .Left), color: .Some(pal.warn) }))
+        if !is_mac && m.session_kind.starts_with("wayland") && (m.last_paste_status.starts_with("Live HUD") || ((m.cfg.trigger_mode is .PushToTalk) && voxblu.hotkey.combo_has_modifiers(m.cfg.ptt_hotkey))) && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
+            v.text("hl-ptt-warn", "Wayland tip: holding ${m.cfg.ptt_hotkey} blocks live letters in other apps, so VoxBlu streams inside the HUD and pastes cleanly on release. Use a Toggle bind (voxblu-ctl toggle) or a single PTT key (e.g. F9) for real-time typing at your cursor.", v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.ui_med, .Left), color: .Some(pal.warn) }))
         }
     }
 

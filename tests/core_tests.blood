@@ -448,6 +448,13 @@ test "live diff computes minimal UTF-8 backspace and insert edits" {
     let d7 = voxblu.state.compute_live_diff("abc", "xyz")
     assert d7.backspaces == 3
     assert d7.insert == "xyz"
+
+    // Wayland modifier-chord PTT defers live virtual-keyboard typing until release
+    assert voxblu.state.should_defer_live_type_for_ptt(true, false, true, true)
+    assert !voxblu.state.should_defer_live_type_for_ptt(true, false, false, true)
+    assert !voxblu.state.should_defer_live_type_for_ptt(true, false, true, false)
+    assert !voxblu.state.should_defer_live_type_for_ptt(true, true, true, true)
+    assert !voxblu.state.should_defer_live_type_for_ptt(false, false, true, true)
 }
 
 test "catalog marks a single recommended default pack with concise metadata" {
