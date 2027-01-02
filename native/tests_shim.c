@@ -136,6 +136,10 @@ int main(void) {
     assert(voxblu_open_path("/tmp/../etc") == -1);
     /* Ensure empty live diff is a clean no-op */
     assert(voxblu_live_diff_type(0, "") == 0);
+    /* Ensure Hyprland bind summary helper runs safely (read-only) */
+    char hsum[8192];
+    int hrc = voxblu_hypr_bind_summary(hsum, sizeof(hsum));
+    assert(hrc >= 0);
 
     printf("voxblu C shim tests: ALL PASSED (session=%s)\n", sess);
     return 0;

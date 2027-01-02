@@ -539,6 +539,20 @@ pub fn compute_live_diff(emitted: str, desired: str) -> voxblu.state.LiveDiff {
     LiveDiff { backspaces, insert }
 }
 
+/// Formats an utterance for final paste/live-diff output.
+/// Always appends a trailing separator space during continuous `Always On` capture so sentences never glue together.
+pub fn format_utterance_out(text: str, trailing_space: bool, keep_listening: bool) -> str {
+    let clean = text.trim().clone()
+    if clean.is_empty() { return "" }
+    if (keep_listening || trailing_space) && !text.ends_with(" ") && !text.ends_with("\n") {
+        "${clean} "
+    } else if trailing_space && text.ends_with(" ") {
+        "${clean} "
+    } else {
+        clean
+    }
+}
+
 /// Guards Wayland virtual-keyboard live typing against held modifier PTT chords (e.g. Ctrl+Alt+Space),
 /// which cause compositors like Hyprland to turn virtual letters into shortcuts while letting punctuation through.
 pub fn should_defer_live_type_for_ptt(

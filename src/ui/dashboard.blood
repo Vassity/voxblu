@@ -145,6 +145,8 @@ pub struct DashboardModel {
     pub has_ydotool: bool = false
     pub has_xclip: bool = false
     pub has_xdotool: bool = false
+    pub hypr_voxblu_bind: str = ""
+    pub hypr_conflict_note: str = ""
     pub history: Vec<voxblu.history.Entry> = []
     pub history_query: ui.TextField = ui.TextField {}
     pub model_filter: u64 = 0u64
@@ -1920,7 +1922,7 @@ priv fn draw_input(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
             v.col("hkp-box-n", ui.Box { w: .Fill, gap: 9.0, style: cap_box }) { mut v =>
                 v.col("hkb-l", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
                     v.text("hkb-h", if m.hotkey_capturing { "Press your shortcut now…" } else { slot_title(m.hotkey_slot) }, row_h)
-                    v.text("hkb-s", if m.hotkey_capturing { "Ctrl/Alt/Super + key or F1–F12 · Esc cancels" } else { "Record live or type any custom shortcut below" }, m_st)
+                    v.text("hkb-s", if m.hotkey_capturing { "Ctrl/Alt/Super + key or F1–F24 · Esc cancels" } else { "Record live or type any custom shortcut below" }, m_st)
                 }
                 v.row("hkb-nb", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
                     if !m.hotkey_capturing {
@@ -1943,7 +1945,7 @@ priv fn draw_input(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
             v.row("hkp-box", ui.Box { w: .Fill, gap: 12.0, align: .Center, style: cap_box }) { mut v =>
                 v.col("hkb-l", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
                     v.text("hkb-h", if m.hotkey_capturing { "Press your shortcut now…" } else { slot_title(m.hotkey_slot) }, row_h)
-                    v.text("hkb-s", if m.hotkey_capturing { "Press Ctrl/Alt/Super + key, or F1–F12 · Esc cancels" } else { "Record live OR type any custom shortcut below" }, m_st)
+                    v.text("hkb-s", if m.hotkey_capturing { "Press Ctrl/Alt/Super + key, or F1–F24 · Esc cancels" } else { "Record live OR type any custom shortcut below" }, m_st)
                 }
                 if !m.hotkey_capturing {
                     if ed_combo.is_empty() {
@@ -1993,6 +1995,15 @@ priv fn draw_input(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
         }
         if !m.hotkey_error.is_empty() {
             v.text("hk-err", m.hotkey_error, v.style(ui.Style { font: ui.Font.aligned(11.3, fonts.ui_med, .Left), color: .Some(pal.err) }))
+        }
+        if !m.hotkey_last_event.is_empty() && m.hotkey_capturing {
+            v.text("hk-cap-ev", m.hotkey_last_event, v.style(ui.Style { font: ui.Font.aligned(11.2, fonts.mono, .Left), color: .Some(pal.accent) }))
+        }
+        if !m.hypr_voxblu_bind.is_empty() {
+            v.text("hk-hypr-ok", "System shortcut on Hyprland: ${m.hypr_voxblu_bind} (automatically follows selected Input Mode)", v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.ui_reg, .Left), color: .Some(pal.muted) }))
+        }
+        if !m.hypr_conflict_note.is_empty() {
+            v.text("hk-hypr-warn", m.hypr_conflict_note, v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.ui_med, .Left), color: .Some(pal.warn) }))
         }
 
         if m.hotkey_slot == 0u64 || m.hotkey_slot == 1u64 || m.hotkey_slot == 2u64 {
@@ -2071,8 +2082,10 @@ priv fn draw_input(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
         if !is_mac && m.session_kind.starts_with("wayland") && !m.has_wtype && !m.has_ydotool && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
             v.text("hl-warn", "Install wtype (or ydotool) so words type directly into other apps.", v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.ui_med, .Left), color: .Some(pal.warn) }))
         }
-        if !is_mac && m.session_kind.starts_with("wayland") && (m.last_paste_status.starts_with("Live HUD") || (is_ptt && voxblu.hotkey.combo_has_modifiers(m.cfg.ptt_hotkey))) && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
-            v.text("hl-ptt-warn", "Note: holding ${m.cfg.ptt_hotkey} blocks live letters on Wayland, so VoxBlu pastes cleanly on release. Pick Toggle or Always On above for real-time typing at your cursor.", v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.ui_med, .Left), color: .Some(pal.warn) }))
+        let hypr_mod_ptt = !m.hypr_voxblu_bind.is_empty() && voxblu.hotkey.combo_has_modifiers(m.hypr_voxblu_bind)
+        let ptt_mod_chord = if hypr_mod_ptt { m.hypr_voxblu_bind.clone() } else { m.cfg.ptt_hotkey.clone() }
+        if !is_mac && m.session_kind.starts_with("wayland") && (m.last_paste_status.starts_with("Live HUD") || (is_ptt && (voxblu.hotkey.combo_has_modifiers(m.cfg.ptt_hotkey) || hypr_mod_ptt))) && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
+            v.text("hl-ptt-warn", "Note: holding ${ptt_mod_chord} blocks live letters on Wayland, so VoxBlu pastes cleanly on release. Pick Always On or Toggle above (or a single non-modifier key) for real-time typing at your cursor.", v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.ui_med, .Left), color: .Some(pal.warn) }))
         }
         divider(mut v, "ho-dv", pal)
         v.text("ho-h", "Paste options", row_h)

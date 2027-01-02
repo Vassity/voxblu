@@ -360,9 +360,22 @@ test "hotkey formatter, matcher, and dynamic compositor snippets" {
     // macOS: bit 1 = Cmd, bit 8 = Ctrl
     assert (voxblu.hotkey.format_host_key(72, voxblu.hotkey.MOD_BIT_PRIMARY, true) ?? "") == "Cmd+H"
     assert (voxblu.hotkey.format_host_key(voxblu.hotkey.KEY_SPACE, voxblu.hotkey.MOD_BIT_SUPER, true) ?? "") == "Ctrl+Space"
-    // Reject bare letter and Escape
+    // Reject bare letter, bare Space, and Escape
     assert voxblu.hotkey.format_host_key(97, 0u32, false) is .None
+    assert voxblu.hotkey.format_host_key(voxblu.hotkey.KEY_SPACE, 0u32, false) is .None
     assert voxblu.hotkey.format_host_key(voxblu.hotkey.KEY_ESCAPE, 0u32, false) is .None
+    // Insert & XKB F1-F24 support
+    assert (voxblu.hotkey.format_host_key(voxblu.hotkey.KEY_INSERT, 0u32, false) ?? "") == "Insert"
+    assert (voxblu.hotkey.format_host_key(65478, 0u32, false) ?? "") == "F9"
+    assert (voxblu.hotkey.format_host_key(65493, 0u32, false) ?? "") == "F24"
+    // Actionable recorder feedback + Hyprland bind summary parsing
+    assert voxblu.hotkey.describe_key_press(voxblu.hotkey.KEY_SPACE, 0u32, false).contains("Space")
+    assert voxblu.hotkey.describe_key_press(65505, 0u32, false).contains("main key")
+    assert voxblu.hotkey.describe_key_press(99999, 0u32, false).contains("99999")
+    let sample_hypr = "Ctrl+Alt+Space\t0\t1\tStart VoxBlu dictation\nF9\t0\t0\tStart dictation (push-to-talk)\n"
+    assert voxblu.hotkey.find_hypr_voxblu_bind(sample_hypr) == "Ctrl+Alt+Space"
+    assert voxblu.hotkey.find_hypr_conflict(sample_hypr, "F9").contains("Start dictation")
+    assert voxblu.hotkey.find_hypr_conflict(sample_hypr, "Ctrl+Alt+Space") == ""
     // Modifier chord detector
     assert voxblu.hotkey.combo_has_modifiers("Ctrl+Alt+Space")
     assert !voxblu.hotkey.combo_has_modifiers("F9")
@@ -430,6 +443,11 @@ test "live diff computes minimal UTF-8 backspace and insert edits" {
     assert !voxblu.state.should_defer_live_type_for_ptt(true, false, true, false)
     assert !voxblu.state.should_defer_live_type_for_ptt(true, true, true, true)
     assert !voxblu.state.should_defer_live_type_for_ptt(false, false, true, true)
+    // Continuous Always On adds a separator space so consecutive sentences never glue together
+    assert voxblu.state.format_utterance_out("Hello.", false, true) == "Hello. "
+    assert voxblu.state.format_utterance_out("Hello.", false, false) == "Hello."
+    assert voxblu.state.format_utterance_out("Hello.", true, false) == "Hello. "
+    assert voxblu.state.format_utterance_out("   ", true, true) == ""
 }
 
 test "catalog marks a single recommended default pack with concise metadata" {

@@ -181,3 +181,8 @@ int voxblu_live_diff_type(int32_t backspaces, const char *text_to_type) {
     }
     return 0;
 }
+
+int voxblu_hypr_bind_summary(char *out, size_t cap) {
+    if (out && cap > 0) out[0] = '\0';
+    return 0;
+}

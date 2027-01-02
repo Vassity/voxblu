@@ -86,6 +86,7 @@ pub extern service Host {
         mut status_out: [u8]
     ) -> i32 = "voxblu_output_text"
     fn live_diff_type(backspaces: i32, text: std.ffi.CStr) -> i32 = "voxblu_live_diff_type"
+    fn hypr_bind_summary(mut out: [u8]) -> i32 = "voxblu_hypr_bind_summary"
 
     // IPC
     fn ipc_listen() -> i32 = "voxblu_ipc_listen"
@@ -388,6 +389,13 @@ pub fn output_text(
         )
         (rc == 0, cbuf_to_str(sbuf))
     }
+}
+
+pub fn hypr_bind_summary() -> str needs { voxblu.host.Host } {
+    let buf: Vec<u8> = Vec.filled(32768u64, 0u8)
+    let n = voxblu.host.Host.hypr_bind_summary(mut buf)
+    if n <= 0 { return "" }
+    cbuf_to_str(buf[0..n.to_u64()])
 }
 
 pub fn live_diff_type(backspaces: i32, text: str) -> bool needs { voxblu.host.Host } {

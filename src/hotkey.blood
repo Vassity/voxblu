@@ -17,6 +17,7 @@ pub const KEY_LEFT: i32 = 63234
 pub const KEY_RIGHT: i32 = 63235
 pub const KEY_F1: i32 = 63236
 pub const KEY_F12: i32 = 63247
+pub const KEY_INSERT: i32 = 63271
 pub const KEY_DELETE: i32 = 63272
 pub const KEY_HOME: i32 = 63273
 pub const KEY_END: i32 = 63275
@@ -71,19 +72,29 @@ priv fn key_code_name(code: i32) -> Option<str> {
         let n = (code - KEY_F1) + 1
         return .Some("F${n}")
     }
+    // Raw XKB keysym fallbacks (Linux Wayland/X11 backends)
+    if code >= 65470 && code <= 65493 { // XK_F1 (0xFFBE) .. XK_F24 (0xFFD5)
+        let n = (code - 65470) + 1
+        return .Some("F${n}")
+    }
     if code == KEY_SPACE { return .Some("Space") }
-    if code == KEY_ENTER { return .Some("Enter") }
-    if code == KEY_TAB { return .Some("Tab") }
-    if code == KEY_BACKSPACE { return .Some("Backspace") }
-    if code == KEY_DELETE { return .Some("Delete") }
-    if code == KEY_HOME { return .Some("Home") }
-    if code == KEY_END { return .Some("End") }
-    if code == KEY_PAGE_UP { return .Some("PageUp") }
-    if code == KEY_PAGE_DOWN { return .Some("PageDown") }
-    if code == KEY_UP { return .Some("Up") }
-    if code == KEY_DOWN { return .Some("Down") }
-    if code == KEY_LEFT { return .Some("Left") }
-    if code == KEY_RIGHT { return .Some("Right") }
+    if code == KEY_ENTER || code == 65293 { return .Some("Enter") }
+    if code == KEY_TAB || code == 65289 { return .Some("Tab") }
+    if code == KEY_BACKSPACE || code == 65288 { return .Some("Backspace") }
+    if code == KEY_INSERT || code == 65379 { return .Some("Insert") }
+    if code == KEY_DELETE || code == 65535 { return .Some("Delete") }
+    if code == KEY_HOME || code == 65360 { return .Some("Home") }
+    if code == KEY_END || code == 65367 { return .Some("End") }
+    if code == KEY_PAGE_UP || code == 65365 { return .Some("PageUp") }
+    if code == KEY_PAGE_DOWN || code == 65366 { return .Some("PageDown") }
+    if code == KEY_UP || code == 65362 { return .Some("Up") }
+    if code == KEY_DOWN || code == 65364 { return .Some("Down") }
+    if code == KEY_LEFT || code == 65361 { return .Some("Left") }
+    if code == KEY_RIGHT || code == 65363 { return .Some("Right") }
+    if code == 65299 { return .Some("Pause") }
+    if code == 65377 { return .Some("PrintScreen") }
+    if code == 65300 { return .Some("ScrollLock") }
+    if code == 65509 { return .Some("CapsLock") }
 
     let up = ascii_upper(code)
     if (up >= 65 && up <= 90) || (up >= 48 && up <= 57) {
@@ -296,17 +307,17 @@ pub fn combo_has_mod(combo: str, mod_name: str) -> bool {
 /// `is_mac`: swaps `MOD_BIT_PRIMARY` (Cmd) and `MOD_BIT_SUPER` (Ctrl) for macOS.
 /// Returns `.None` for bare non-function keys, Escape (cancel), or unsupported keys.
 pub fn format_host_key(key_code: i32, mod_bits: u32, is_mac: bool) -> Option<str> {
-    if key_code == KEY_ESCAPE { return .None }
+    if key_code == KEY_ESCAPE || key_code == 65307 { return .None }
     let .Some(key_name) = key_code_name(key_code) else { return .None }
 
     let has_ctrl = if is_mac { (mod_bits & MOD_BIT_SUPER) != 0u32 } else { (mod_bits & MOD_BIT_PRIMARY) != 0u32 }
     let has_super = if is_mac { (mod_bits & MOD_BIT_PRIMARY) != 0u32 } else { (mod_bits & MOD_BIT_SUPER) != 0u32 }
     let has_alt = (mod_bits & MOD_BIT_ALT) != 0u32
     let has_shift = (mod_bits & MOD_BIT_SHIFT) != 0u32
-    let is_fn = key_code >= KEY_F1 && key_code <= KEY_F12
+    let is_standalone = is_standalone_trigger_key(norm_lower(key_name))
 
-    // Require a modifier for regular keys so typing "a" or "Space" never becomes a hotkey.
-    if !is_fn && !has_ctrl && !has_super && !has_alt {
+    // Require a modifier for regular keys so typing "a" or "Space" never becomes a global hotkey.
+    if !is_standalone && !has_ctrl && !has_super && !has_alt {
         return .None
     }
 
@@ -317,6 +328,53 @@ pub fn format_host_key(key_code: i32, mod_bits: u32, is_mac: bool) -> Option<str
     if has_shift { parts.push("Shift") }
     parts.push(key_name)
     .Some(std.text.join(parts, "+"))
+}
+
+/// Returns actionable feedback when a key pressed during shortcut recording isn't accepted directly.
+pub fn describe_key_press(key_code: i32, mod_bits: u32, is_mac: bool) -> str {
+    // Modifier keysyms (Shift/Ctrl/Caps/Meta/Alt/Super) pressed alone while building a chord
+    if key_code >= 65505 && key_code <= 65518 {
+        return "Now press a main key (e.g. Space, H, or F9) while holding…"
+    }
+    match key_code_name(key_code) {
+        .Some(name) => {
+            let mod_hint = if is_mac { "Cmd, Ctrl, or Alt" } else { "Ctrl, Alt, or Super" }
+            let _ = mod_bits
+            "Heard ${name} — hold ${mod_hint} with ${name} (or press F1–F24 / type below)"
+        }
+        .None => "Unmapped key (code ${key_code}) — if using Fn+9, check if Hyprland already grabbed F9, or type it below"
+    }
+}
+
+/// Extracts the first VoxBlu global bind combo from `voxblu_hypr_bind_summary` output.
+pub fn find_hypr_voxblu_bind(summary: str) -> str {
+    for line in summary.lines() {
+        let cols = line.split("\t")
+        if cols.len() >= 3u64 && cols[2].trim() == "1" {
+            let combo = cols[0].trim()
+            if !combo.is_empty() { return combo.clone() }
+        }
+    }
+    ""
+}
+
+/// Returns a human-readable warning if `combo` is already bound on Hyprland by another app/action.
+pub fn find_hypr_conflict(summary: str, combo: str) -> str {
+    let want = norm_lower(combo.trim())
+    if want.is_empty() { return "" }
+    for line in summary.lines() {
+        let cols = line.split("\t")
+        if cols.len() >= 4u64 && cols[2].trim() == "0" {
+            if norm_lower(cols[0].trim()) == want {
+                let desc = cols[3].trim()
+                if desc.is_empty() {
+                    return "${combo} is already bound on Hyprland — Hyprland intercepts it before VoxBlu can record or trigger it."
+                }
+                return "${combo} is already bound on Hyprland to \"${desc}\" — Hyprland intercepts it before VoxBlu can record or trigger it."
+            }
+        }
+    }
+    ""
 }
 
 priv fn norm_lower(s: str) -> str {

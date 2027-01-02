@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -546,4 +547,157 @@ int voxblu_live_diff_type(int32_t backspaces, const char *text_to_type) {
         return rc;
     }
     return -1;
+}
+
+static int json_extract_str_field(const char *obj, const char *obj_end, const char *field, char *out, size_t cap) {
+    if (!out || cap == 0) return 0;
+    out[0] = '\0';
+    size_t flen = strlen(field);
+    const char *p = obj;
+    while (p < obj_end) {
+        const char *hit = strstr(p, field);
+        if (!hit || hit >= obj_end) return 0;
+        if (hit > obj && hit[-1] == '"' && hit[flen] == '"') {
+            const char *q = hit + flen + 1;
+            while (q < obj_end && (*q == ' ' || *q == '\t' || *q == '\n' || *q == '\r')) q++;
+            if (q >= obj_end || *q != ':') { p = hit + flen; continue; }
+            q++;
+            while (q < obj_end && (*q == ' ' || *q == '\t' || *q == '\n' || *q == '\r')) q++;
+            if (q >= obj_end || *q != '"') return 0;
+            q++;
+            size_t wi = 0;
+            while (q < obj_end && *q != '"') {
+                if (*q == '\\' && q + 1 < obj_end) q++;
+                if (wi + 1 < cap) out[wi++] = *q;
+                q++;
+            }
+            out[wi] = '\0';
+            return 1;
+        }
+        p = hit + flen;
+    }
+    return 0;
+}
+
+static int json_extract_int_field(const char *obj, const char *obj_end, const char *field, int *out) {
+    size_t flen = strlen(field);
+    const char *p = obj;
+    while (p < obj_end) {
+        const char *hit = strstr(p, field);
+        if (!hit || hit >= obj_end) return 0;
+        if (hit > obj && hit[-1] == '"' && hit[flen] == '"') {
+            const char *q = hit + flen + 1;
+            while (q < obj_end && (*q == ' ' || *q == '\t' || *q == '\n' || *q == '\r')) q++;
+            if (q >= obj_end || *q != ':') { p = hit + flen; continue; }
+            q++;
+            while (q < obj_end && (*q == ' ' || *q == '\t')) q++;
+            *out = atoi(q);
+            return 1;
+        }
+        p = hit + flen;
+    }
+    return 0;
+}
+
+static int json_extract_bool_field(const char *obj, const char *obj_end, const char *field) {
+    size_t flen = strlen(field);
+    const char *p = obj;
+    while (p < obj_end) {
+        const char *hit = strstr(p, field);
+        if (!hit || hit >= obj_end) return 0;
+        if (hit > obj && hit[-1] == '"' && hit[flen] == '"') {
+            const char *q = hit + flen + 1;
+            while (q < obj_end && (*q == ' ' || *q == '\t' || *q == '\n' || *q == '\r')) q++;
+            if (q >= obj_end || *q != ':') { p = hit + flen; continue; }
+            q++;
+            while (q < obj_end && (*q == ' ' || *q == '\t')) q++;
+            return (strncmp(q, "true", 4) == 0) ? 1 : 0;
+        }
+        p = hit + flen;
+    }
+    return 0;
+}
+
+static void format_hypr_combo(int modmask, const char *key, char *out, size_t cap) {
+    if (!out || cap == 0) return;
+    out[0] = '\0';
+    size_t pos = 0;
+    if (modmask & 64) pos += (size_t)snprintf(out + pos, cap - pos, "%sSuper", pos ? "+" : "");
+    if (modmask & 4)  pos += (size_t)snprintf(out + pos, cap - pos, "%sCtrl", pos ? "+" : "");
+    if (modmask & 8)  pos += (size_t)snprintf(out + pos, cap - pos, "%sAlt", pos ? "+" : "");
+    if (modmask & 1)  pos += (size_t)snprintf(out + pos, cap - pos, "%sShift", pos ? "+" : "");
+    char kbuf[64];
+    if (key && strcasecmp(key, "SPACE") == 0) snprintf(kbuf, sizeof(kbuf), "Space");
+    else if (key && (strcasecmp(key, "RETURN") == 0 || strcasecmp(key, "ENTER") == 0)) snprintf(kbuf, sizeof(kbuf), "Enter");
+    else if (key && strcasecmp(key, "ESCAPE") == 0) snprintf(kbuf, sizeof(kbuf), "Escape");
+    else snprintf(kbuf, sizeof(kbuf), "%s", key ? key : "");
+    if (pos + 2 < cap) snprintf(out + pos, cap - pos, "%s%s", pos ? "+" : "", kbuf);
+}
+
+/* Read-only inspection of active Hyprland binds so VoxBlu can show the real active system shortcut
+ * and warn about conflicting binds (e.g. another tool grabbing F9 / Alt+Space).
+ * Emits lines: "<combo>\t<release 0|1>\t<is_voxblu 0|1>\t<description>" */
+int voxblu_hypr_bind_summary(char *out, size_t cap) {
+    if (!out || cap == 0) return -1;
+    out[0] = '\0';
+    if (!getenv("HYPRLAND_INSTANCE_SIGNATURE") || !voxblu_env_has_tool("hyprctl")) return 0;
+    size_t jcap = 131072;
+    char *jbuf = (char *)malloc(jcap);
+    if (!jbuf) return -1;
+    char *argv[] = { "hyprctl", "binds", "-j", NULL };
+    int jlen = run_argv_pipe_out(argv, jbuf, jcap);
+    if (jlen <= 0) {
+        free(jbuf);
+        return 0;
+    }
+
+    size_t pos = 0;
+    const char *p = jbuf;
+    const char *end = jbuf + jlen;
+    while (p < end) {
+        const char *o = strchr(p, '{');
+        if (!o || o >= end) break;
+        int depth = 0, in_s = 0, esc = 0;
+        const char *q = o;
+        while (q < end) {
+            char c = *q++;
+            if (esc) { esc = 0; continue; }
+            if (in_s) {
+                if (c == '\\') esc = 1;
+                else if (c == '"') in_s = 0;
+                continue;
+            }
+            if (c == '"') in_s = 1;
+            else if (c == '{') depth++;
+            else if (c == '}') {
+                depth--;
+                if (depth == 0) break;
+            }
+        }
+        if (depth != 0) break;
+
+        char key[64], desc[160], arg[160];
+        int modmask = 0;
+        json_extract_int_field(o, q, "modmask", &modmask);
+        json_extract_str_field(o, q, "key", key, sizeof(key));
+        json_extract_str_field(o, q, "description", desc, sizeof(desc));
+        json_extract_str_field(o, q, "arg", arg, sizeof(arg));
+        int rel = json_extract_bool_field(o, q, "release");
+        int is_vb = str_contains_ci(desc, "voxblu") || str_contains_ci(arg, "voxblu");
+
+        if (key[0] != '\0') {
+            char combo[128];
+            format_hypr_combo(modmask, key, combo, sizeof(combo));
+            for (size_t i = 0; desc[i]; i++) {
+                if (desc[i] == '\t' || desc[i] == '\n' || desc[i] == '\r') desc[i] = ' ';
+            }
+            if (pos + 320 < cap) {
+                int w = snprintf(out + pos, cap - pos, "%s\t%d\t%d\t%s\n", combo, rel ? 1 : 0, is_vb ? 1 : 0, desc);
+                if (w > 0 && (size_t)w < cap - pos) pos += (size_t)w;
+            }
+        }
+        p = q;
+    }
+    free(jbuf);
+    return (int)pos;
 }
