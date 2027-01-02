@@ -611,7 +611,7 @@ priv fn reopen_continuous_session(mut rt: voxblu.Runtime) needs { voxblu.host.Ho
         }
     }
     rt.dict_state = .Listening
-    rt.status_note = "Always On"
+    rt.status_note = "Listening"
     voxblu.host.write_state("listening")
     rt.dirty_dash = true
 }
@@ -829,7 +829,7 @@ priv fn finish_capture_mode(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardM
         let clean_cap = final_txt.trim().clone()
         rt.last_paste_status = "HUD only"
         rt.last_transcript = clean_cap.clone()
-        rt.status_note = if keep_listening { "Always On" } else { "Caption saved" }
+        rt.status_note = if keep_listening { "Listening" } else { "Caption saved" }
         rt.status_banner = "HUD caption: ${clean_cap}"
         push_history_entry(mut rt, dur, lat_ms, rt.active_lang_resolved.clone(), model_id, "caption-only", clean_cap)
         if keep_listening {
@@ -1116,9 +1116,9 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
         .ToggleDictation => {
             match voxblu.state.plan_trigger(rt.dict_state, .Toggle) {
                 .BeginCapture => {
-                    rt.test_in_app = dm.tab is .Hotkey
+                    rt.test_in_app = dm.tab is .Input
                     rt.last_trigger_ptt = false
-                    rt.hotkey_last_src = if dm.tab is .Hotkey { "Button test" } else { "Dashboard" }
+                    rt.hotkey_last_src = if dm.tab is .Input { "Button test" } else { "Dashboard" }
                     let _ = begin_capture(mut rt)
                 }
                 .FinishCapture => finish_capture(mut rt, mut dm)
@@ -1133,41 +1133,51 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
                 rt.status_banner = "Copied live transcript"
             }
         }
-        .ApplyProfile(ix) => {
-            let prev_sz = rt.cfg.overlay_size
-            let prev_pos = rt.cfg.overlay_position
-            let prev_pre = rt.cfg.overlay_preset
-            let prof: voxblu.config.ExperienceProfile = match ix {
-                1u64 => .LiveFlow
-                2u64 => .HandsFree
-                3u64 => .Studio
-                _ => .Precision
+        .SelectDiscordMode(ix) => {
+            if ix == 1u64 {
+                rt.cfg.trigger_mode = .PushToTalk
+                rt.hotkey_slot = 1u64
+                rt.status_banner = "Input Mode: Push to Talk"
+            } else if ix == 2u64 {
+                rt.cfg.trigger_mode = .Toggle
+                rt.hotkey_slot = 0u64
+                rt.status_banner = "Input Mode: Toggle"
+            } else {
+                rt.cfg.trigger_mode = .AlwaysOn
+                rt.hotkey_slot = 0u64
+                rt.status_banner = "Input Mode: Always On"
             }
-            voxblu.config.apply_profile(mut rt.cfg, prof)
+            sync_custom_hk_field(rt, mut dm)
             let _ = voxblu.config.save_config(rt.cfg)
-            rt.status_banner = "Applied ${voxblu.config.profile_label(prof)} mode"
-            if !(rt.cfg.overlay_size == prev_sz) || !(rt.cfg.overlay_position == prev_pos) || !(rt.cfg.overlay_preset == prev_pre) {
-                reopen_overlay = true
+        }
+        .ToggleAlwaysOnSingleStop => {
+            if rt.cfg.trigger_mode is .HandsFree {
+                rt.cfg.trigger_mode = .AlwaysOn
+                rt.status_banner = "Always On keeps listening after each sentence"
+            } else {
+                rt.cfg.trigger_mode = .HandsFree
+                rt.status_banner = "Always On will stop after 1 sentence of silence"
             }
+            let _ = voxblu.config.save_config(rt.cfg)
         }
         .SelectHudVisibility(ix) => {
             let prev_pos = rt.cfg.overlay_position
             if ix == 2u64 {
                 rt.cfg.overlay_position = .Hidden
                 rt.cfg.overlay_always_on = false
-                rt.status_banner = "Floating HUD hidden"
+                rt.status_banner = "Overlay hidden"
             } else if ix == 1u64 {
                 if rt.cfg.overlay_position is .Hidden {
                     rt.cfg.overlay_position = .BottomCenter
                 }
                 rt.cfg.overlay_always_on = true
-                rt.status_banner = "Floating HUD set to Always On"
+                rt.status_banner = "Overlay set to Always visible"
             } else {
                 if rt.cfg.overlay_position is .Hidden {
                     rt.cfg.overlay_position = .BottomCenter
                 }
                 rt.cfg.overlay_always_on = false
-                rt.status_banner = "Floating HUD shows while speaking"
+                rt.status_banner = "Overlay set to While speaking"
             }
             let _ = voxblu.config.save_config(rt.cfg)
             if !(rt.cfg.overlay_position == prev_pos) {
@@ -1178,13 +1188,13 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
             let prev_pos = rt.cfg.overlay_position
             if rt.cfg.overlay_always_on && !(rt.cfg.overlay_position is .Hidden) {
                 rt.cfg.overlay_always_on = false
-                rt.status_banner = "HUD will appear only when speaking"
+                rt.status_banner = "Overlay set to While speaking"
             } else {
                 if rt.cfg.overlay_position is .Hidden {
                     rt.cfg.overlay_position = .BottomCenter
                 }
                 rt.cfg.overlay_always_on = true
-                rt.status_banner = "HUD pinned Always On"
+                rt.status_banner = "Overlay set to Always visible"
             }
             let _ = voxblu.config.save_config(rt.cfg)
             if !(rt.cfg.overlay_position == prev_pos) {
@@ -1839,7 +1849,7 @@ priv fn handle_msg(mut rt: voxblu.Runtime, mut dm: voxblu.ui.DashboardModel, mov
 priv fn run_headless_smoke() -> u8 needs { std.sys.Stdio } {
     let themes: [voxblu.config.AppTheme; 2] = [.Dark, .Light]
     let accents: [voxblu.config.AccentTheme; 5] = [.ElectricBlue, .CyanPulse, .BloodCoral, .Aurora, .Mono]
-    let tabs: [voxblu.ui.Tab; 9] = [.Start, .Models, .Audio, .Hotkey, .Overlay, .Dictionary, .PostProcess, .History, .Settings]
+    let tabs: [voxblu.ui.Tab; 8] = [.Home, .Input, .Audio, .Overlay, .Models, .Text, .History, .Settings]
     let presets: [voxblu.config.OverlayPreset; 5] = [.WaveformPill, .FlowingStrands, .LivingDots, .PulseOrb, .RadialHud]
 
     let thi: u64 = 0u64
@@ -1849,12 +1859,12 @@ priv fn run_headless_smoke() -> u8 needs { std.sys.Stdio } {
         cfg.accent_theme = accents[thi % 5u64]
         let _pal = voxblu.ui.palette(cfg.app_theme, cfg.accent_theme, cfg.overlay_opacity)
 
-        // Render all 9 Dashboard tabs headlessly at wide (1020), medium (740), and narrow (460) widths
+        // Render all 8 Dashboard tabs headlessly at wide (1020), medium (740), and narrow (460) widths
         let widths: [f32; 3] = [1020.0, 740.0, 460.0]
         let wi: u64 = 0u64
         while wi < 3u64 {
             let ti: u64 = 0u64
-            while ti < 9u64 {
+            while ti < 8u64 {
                 let dm = voxblu.ui.DashboardModel { tab: tabs[ti], cfg: cfg.clone() }
                 dm.input_devices.push(voxblu.host.AudioDevice { id: "default", label: "System Default" })
                 dm.output_devices.push(voxblu.host.AudioDevice { id: "default", label: "System Default" })
@@ -1902,7 +1912,7 @@ priv fn run_headless_smoke() -> u8 needs { std.sys.Stdio } {
                 cfg: st_c.clone()
                 fonts: voxblu.ui.FontSlots {}
                 dict_state: st_states[si]
-                status_note: if si == 0u64 { "Always On" } else { "Paused" }
+                status_note: if si == 0u64 { "Ready" } else { "Paused" }
                 live_text: "Studio mode renders a crisp two-line rolling live caption bar ideal for video demos and presentations"
                 timer_badge: "0:14 · 16w"
                 phase: 2.1
@@ -1919,7 +1929,7 @@ priv fn run_headless_smoke() -> u8 needs { std.sys.Stdio } {
         }
         thi += 1u64
     }
-    std.sys.Stdio.eprintln("voxblu headless smoke: OK (9 tabs x 3 widths x 2 themes + 5 overlay presets x 2 themes + Studio/Paused rendered)")
+    std.sys.Stdio.eprintln("voxblu headless smoke: OK (8 tabs x 3 widths x 2 themes + 5 overlay presets x 2 themes + Studio/Paused rendered)")
     0u8
 }
 
@@ -1958,7 +1968,7 @@ priv fn run_cli_transcribe(wav_path: str, lang_opt: str) -> u8 needs { voxblu.ho
 }
 
 priv fn print_help() needs { std.sys.Stdio } {
-    println_out("VoxBlu v${voxblu.config.APP_VERSION} — offline speech-to-text powered by TinyASR, sherpa-onnx & Blood\n\nUsage:\n  voxblu                     Open Dashboard (or focus running instance)\n  voxblu --hidden            Start hidden in background\n  voxblu daemon              Start headless in background for hotkeys\n  voxblu show                Show Dashboard on running instance\n  voxblu toggle [--launch]   Toggle dictation recording\n  voxblu start               Start recording (push-to-talk press)\n  voxblu stop                Stop recording & finish (push-to-talk release)\n  voxblu pause               Pause or resume active recording\n  voxblu cancel              Cancel active recording without pasting\n  voxblu paste-last          Re-paste the most recent transcript\n  voxblu hud-toggle          Toggle floating HUD Always-On mode\n  voxblu hud-always-on       Keep floating HUD pinned on screen\n  voxblu hud-auto            Show floating HUD only while speaking\n  voxblu hud-hide            Hide floating HUD\n  voxblu mode-<name>         Switch trigger: toggle | ptt | hands-free | always-on\n  voxblu live-<name>         Switch writing: on-stop | words | stream | caption\n  voxblu profile-<name>      Apply preset: precision | live-flow | hands-free | studio\n  voxblu status              Print current state\n  voxblu quit                Stop running instance cleanly\n  voxblu transcribe <wav>    Transcribe a WAV file offline [--lang xx]\n  voxblu --headless-smoke    Verify dashboard & overlay render headlessly")
+    println_out("VoxBlu v${voxblu.config.APP_VERSION} — offline speech-to-text powered by TinyASR, sherpa-onnx & Blood\n\nUsage:\n  voxblu                     Open Dashboard (or focus running instance)\n  voxblu --hidden            Start hidden in background\n  voxblu daemon              Start headless in background for hotkeys\n  voxblu show                Show Dashboard on running instance\n  voxblu toggle [--launch]   Toggle dictation recording\n  voxblu start               Smart shortcut press (follows selected Input Mode)\n  voxblu stop                Key release (stops Push to Talk; ignored in Toggle/Always On)\n  voxblu force-stop          Stop recording unconditionally\n  voxblu pause               Pause or resume active recording\n  voxblu cancel              Cancel active recording without pasting\n  voxblu paste-last          Re-paste the most recent transcript\n  voxblu hud-toggle          Toggle overlay Always visible / While speaking\n  voxblu hud-always-on       Keep overlay Always visible\n  voxblu hud-auto            Show overlay While speaking\n  voxblu hud-hide            Hide overlay\n  voxblu mode-<name>         Switch Input Mode: toggle | ptt | hands-free | always-on\n  voxblu live-<name>         Switch writing: on-stop | words | stream | caption\n  voxblu status              Print current state\n  voxblu quit                Stop running instance cleanly\n  voxblu transcribe <wav>    Transcribe a WAV file offline [--lang xx]\n  voxblu --headless-smoke    Verify dashboard & overlay render headlessly")
 }
 
 priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.host.Host, ui.WindowHost, ui.WaylandHost, std.sys.Stdio, std.sys.Fs } {
@@ -2088,22 +2098,45 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
                         voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
                     }
                     "start" => {
-                        match voxblu.state.plan_trigger(rt.dict_state, .Start) {
-                            .BeginCapture => {
-                                rt.test_in_app = false
-                                rt.last_trigger_ptt = true
-                                rt.hotkey_last_src = "Global IPC"
-                                rt.hotkey_last_event = "Global shortcut fired (start)"
-                                let _ = begin_capture(mut rt)
+                        if rt.cfg.trigger_mode is .PushToTalk {
+                            match voxblu.state.plan_trigger(rt.dict_state, .Start) {
+                                .BeginCapture => {
+                                    rt.test_in_app = false
+                                    rt.last_trigger_ptt = true
+                                    rt.hotkey_last_src = "Global IPC"
+                                    rt.hotkey_last_event = "Push to Talk pressed"
+                                    let _ = begin_capture(mut rt)
+                                }
+                                .ResumeCapture => pause_or_resume(mut rt)
+                                _ => ()
                             }
-                            .ResumeCapture => pause_or_resume(mut rt)
-                            _ => ()
+                        } else {
+                            // In Toggle / Always On modes, let a single press/release binding act as a clean toggle
+                            // so hands come off modifier keys immediately and live typing works at the cursor.
+                            match voxblu.state.plan_trigger(rt.dict_state, .Toggle) {
+                                .BeginCapture => {
+                                    rt.test_in_app = false
+                                    rt.last_trigger_ptt = false
+                                    rt.hotkey_last_src = "Global IPC"
+                                    rt.hotkey_last_event = "Global shortcut fired (${voxblu.config.trigger_short_label(rt.cfg.trigger_mode)})"
+                                    let _ = begin_capture(mut rt)
+                                }
+                                .FinishCapture => finish_capture(mut rt, mut dash_app.model)
+                                _ => ()
+                            }
                         }
                         voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
                     }
                     "stop" => {
+                        if ((rt.cfg.trigger_mode is .PushToTalk) || rt.last_trigger_ptt)
+                            && (voxblu.state.plan_trigger(rt.dict_state, .Stop) is .FinishCapture)
+                        {
+                            finish_capture(mut rt, mut dash_app.model)
+                        }
+                        voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
+                    }
+                    "force-stop" => {
                         if voxblu.state.plan_trigger(rt.dict_state, .Stop) is .FinishCapture {
-                            rt.last_trigger_ptt = true
                             finish_capture(mut rt, mut dash_app.model)
                         }
                         voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
@@ -2167,22 +2200,6 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
                     "live-caption" => {
                         let _ = handle_msg(mut rt, mut dash_app.model, .SelectLiveTyping(3u64))
                         voxblu.host.reply_ipc(cfd, voxblu.config.live_typing_id(rt.cfg.live_typing))
-                    }
-                    "profile-precision" => {
-                        if handle_msg(mut rt, mut dash_app.model, .ApplyProfile(0u64)) { need_reopen_ov = true }
-                        voxblu.host.reply_ipc(cfd, "precision")
-                    }
-                    "profile-live-flow" => {
-                        if handle_msg(mut rt, mut dash_app.model, .ApplyProfile(1u64)) { need_reopen_ov = true }
-                        voxblu.host.reply_ipc(cfd, "live-flow")
-                    }
-                    "profile-hands-free" => {
-                        if handle_msg(mut rt, mut dash_app.model, .ApplyProfile(2u64)) { need_reopen_ov = true }
-                        voxblu.host.reply_ipc(cfd, "hands-free")
-                    }
-                    "profile-studio" => {
-                        if handle_msg(mut rt, mut dash_app.model, .ApplyProfile(3u64)) { need_reopen_ov = true }
-                        voxblu.host.reply_ipc(cfd, "studio")
                     }
                     "status" => voxblu.host.reply_ipc(cfd, voxblu.state.state_name(rt.dict_state))
                     "show" => {
@@ -2375,7 +2392,7 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
                 {
                     cancel_capture(mut rt)
                 } else if !rt.hotkey_capturing
-                    && (dash_app.model.tab is .Start || dash_app.model.tab is .Hotkey)
+                    && (dash_app.model.tab is .Home || dash_app.model.tab is .Input)
                     && ev.kind == ui.engine.EV_KEY
                     && (ev.mods & ui.engine.MOD_REPEAT) == 0u32
                     && voxblu.hotkey.matches_host_key(voxblu.hotkey.active_combo(rt.cfg), ev.a, ev.mods, is_mac)
@@ -2392,7 +2409,7 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
                     if in_app_toggle {
                         match voxblu.state.plan_trigger(rt.dict_state, .Toggle) {
                             .BeginCapture => {
-                                rt.test_in_app = dash_app.model.tab is .Hotkey
+                                rt.test_in_app = dash_app.model.tab is .Input
                                 let _ = begin_capture(mut rt)
                             }
                             .FinishCapture => finish_capture(mut rt, mut dash_app.model)
@@ -2400,13 +2417,13 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
                         }
                     } else {
                         if voxblu.state.plan_trigger(rt.dict_state, .Start) is .BeginCapture {
-                            rt.test_in_app = dash_app.model.tab is .Hotkey
+                            rt.test_in_app = dash_app.model.tab is .Input
                             let _ = begin_capture(mut rt)
                         }
                     }
                     rt.dirty_dash = true
                 } else if !rt.hotkey_capturing
-                    && (dash_app.model.tab is .Start || dash_app.model.tab is .Hotkey)
+                    && (dash_app.model.tab is .Home || dash_app.model.tab is .Input)
                     && (rt.cfg.trigger_mode is .PushToTalk)
                     && ev.kind == ui.engine.EV_KEY_UP
                     && voxblu.hotkey.matches_key_name(voxblu.hotkey.active_combo(rt.cfg), ev.a)
@@ -2496,7 +2513,7 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
             let ov_note = if !rt.status_note.is_empty() {
                 rt.status_note.clone()
             } else if idle_aon {
-                "Always On"
+                "Ready"
             } else {
                 ""
             }
@@ -2518,7 +2535,7 @@ priv fn run_app(mode: voxblu.RunMode, force_hidden: bool) -> u8 needs { voxblu.h
         }
 
         // 7. Render Dashboard frame when visible & animating/dirty
-        let animating = rt.dash_visible && (dash_app.model.tab is .Start || dash_app.model.tab is .Overlay || rt.dl_state > 0 || rt.upd_state == 1 || rt.post_active || rt.mic_test_until_ms > 0i64 || !(rt.dict_state is .Idle))
+        let animating = rt.dash_visible && (dash_app.model.tab is .Home || dash_app.model.tab is .Overlay || rt.dl_state > 0 || rt.upd_state == 1 || rt.post_active || rt.mic_test_until_ms > 0i64 || !(rt.dict_state is .Idle))
         if rt.dash_visible && dash_win.is_open() && (rt.dirty_dash || animating) {
             sync_dashboard_model(mut dash_app.model, rt, ov_layer)
             dash_sc.invalidate()
@@ -2566,7 +2583,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
                     }
                 }
             }
-            "start" | "stop" | "pause" | "cancel" | "paste-last" | "hud-toggle" | "hud-always-on" | "hud-auto" | "hud-hide" | "mode-toggle" | "mode-ptt" | "mode-hands-free" | "mode-always-on" | "live-on-stop" | "live-words" | "live-stream" | "live-caption" | "profile-precision" | "profile-live-flow" | "profile-hands-free" | "profile-studio" | "status" | "quit" => {
+            "start" | "stop" | "force-stop" | "pause" | "cancel" | "paste-last" | "hud-toggle" | "hud-always-on" | "hud-auto" | "hud-hide" | "mode-toggle" | "mode-ptt" | "mode-hands-free" | "mode-always-on" | "live-on-stop" | "live-words" | "live-stream" | "live-caption" | "status" | "quit" => {
                 match voxblu.host.send_ipc(cmd, 2500) {
                     .Some(r) => {
                         println_out(r)

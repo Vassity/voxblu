@@ -107,7 +107,7 @@ pub fn draw_overlay<Msg>(
     let badge_lbl = if !status_note.is_empty() {
         status_note
     } else if is_idle_always {
-        "Always On"
+        "Ready"
     } else {
         voxblu.state.state_label(dict_state)
     }

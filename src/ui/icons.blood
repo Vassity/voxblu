@@ -165,7 +165,7 @@ pub fn paint_nav_icon(mut c: ui.canvas.Ctx, tab: voxblu.ui.Tab, color: ui.Color,
     let cy = sz * 0.5
     let st = ic_st(color, 1.35)
     match tab {
-        .Start => {
+        .Home => {
             // Minimal sparkle / four-point star
             let a = sz * 0.34
             c.line(ui.canvas.Pt.new(cx, cy - a), ui.canvas.Pt.new(cx, cy + a), st)
@@ -173,6 +173,28 @@ pub fn paint_nav_icon(mut c: ui.canvas.Ctx, tab: voxblu.ui.Tab, color: ui.Color,
             let d = sz * 0.17
             c.line(ui.canvas.Pt.new(cx - d, cy - d), ui.canvas.Pt.new(cx + d, cy + d), ic_st(color.with_alpha(0.65), 1.1))
             c.line(ui.canvas.Pt.new(cx + d, cy - d), ui.canvas.Pt.new(cx - d, cy + d), ic_st(color.with_alpha(0.65), 1.1))
+        }
+        .Input => {
+            // Clean keycap square with centered dot
+            let h = sz * 0.30
+            c.line(ui.canvas.Pt.new(cx - h, cy - h), ui.canvas.Pt.new(cx + h, cy - h), st)
+            c.line(ui.canvas.Pt.new(cx + h, cy - h), ui.canvas.Pt.new(cx + h, cy + h), st)
+            c.line(ui.canvas.Pt.new(cx + h, cy + h), ui.canvas.Pt.new(cx - h, cy + h), st)
+            c.line(ui.canvas.Pt.new(cx - h, cy + h), ui.canvas.Pt.new(cx - h, cy - h), st)
+            c.line(ui.canvas.Pt.new(cx - sz * 0.12, cy + sz * 0.08), ui.canvas.Pt.new(cx + sz * 0.12, cy + sz * 0.08), st)
+        }
+        .Audio => {
+            // Crisp microphone capsule + cradle
+            c.line(ui.canvas.Pt.new(cx, cy - sz * 0.24), ui.canvas.Pt.new(cx, cy - sz * 0.02), ic_st(color, sz * 0.24))
+            c.arc(ui.canvas.Pt.new(cx, cy - sz * 0.02), sz * 0.25, 0.20, ICON_PI - 0.20, st)
+            c.line(ui.canvas.Pt.new(cx, cy + sz * 0.23), ui.canvas.Pt.new(cx, cy + sz * 0.35), st)
+            c.line(ui.canvas.Pt.new(cx - sz * 0.14, cy + sz * 0.35), ui.canvas.Pt.new(cx + sz * 0.14, cy + sz * 0.35), st)
+        }
+        .Overlay => {
+            // 3 vertical wave bars
+            c.line(ui.canvas.Pt.new(cx - sz * 0.24, cy - sz * 0.12), ui.canvas.Pt.new(cx - sz * 0.24, cy + sz * 0.12), st)
+            c.line(ui.canvas.Pt.new(cx, cy - sz * 0.28), ui.canvas.Pt.new(cx, cy + sz * 0.28), st)
+            c.line(ui.canvas.Pt.new(cx + sz * 0.24, cy - sz * 0.16), ui.canvas.Pt.new(cx + sz * 0.24, cy + sz * 0.16), st)
         }
         .Models => {
             // Stacked layers diamond
@@ -184,41 +206,12 @@ pub fn paint_nav_icon(mut c: ui.canvas.Ctx, tab: voxblu.ui.Tab, color: ui.Color,
             c.line(ui.canvas.Pt.new(cx - rx, cy + sz * 0.12), ui.canvas.Pt.new(cx, cy + sz * 0.32), st)
             c.line(ui.canvas.Pt.new(cx, cy + sz * 0.32), ui.canvas.Pt.new(cx + rx, cy + sz * 0.12), st)
         }
-        .Audio => {
-            // Crisp microphone capsule + cradle
-            c.line(ui.canvas.Pt.new(cx, cy - sz * 0.24), ui.canvas.Pt.new(cx, cy - sz * 0.02), ic_st(color, sz * 0.24))
-            c.arc(ui.canvas.Pt.new(cx, cy - sz * 0.02), sz * 0.25, 0.20, ICON_PI - 0.20, st)
-            c.line(ui.canvas.Pt.new(cx, cy + sz * 0.23), ui.canvas.Pt.new(cx, cy + sz * 0.35), st)
-            c.line(ui.canvas.Pt.new(cx - sz * 0.14, cy + sz * 0.35), ui.canvas.Pt.new(cx + sz * 0.14, cy + sz * 0.35), st)
-        }
-        .Hotkey => {
-            // Clean keycap square with centered dot
-            let h = sz * 0.30
-            c.line(ui.canvas.Pt.new(cx - h, cy - h), ui.canvas.Pt.new(cx + h, cy - h), st)
-            c.line(ui.canvas.Pt.new(cx + h, cy - h), ui.canvas.Pt.new(cx + h, cy + h), st)
-            c.line(ui.canvas.Pt.new(cx + h, cy + h), ui.canvas.Pt.new(cx - h, cy + h), st)
-            c.line(ui.canvas.Pt.new(cx - h, cy + h), ui.canvas.Pt.new(cx - h, cy - h), st)
-            c.line(ui.canvas.Pt.new(cx - sz * 0.12, cy + sz * 0.08), ui.canvas.Pt.new(cx + sz * 0.12, cy + sz * 0.08), st)
-        }
-        .Overlay => {
-            // 3 vertical wave bars
-            c.line(ui.canvas.Pt.new(cx - sz * 0.24, cy - sz * 0.12), ui.canvas.Pt.new(cx - sz * 0.24, cy + sz * 0.12), st)
-            c.line(ui.canvas.Pt.new(cx, cy - sz * 0.28), ui.canvas.Pt.new(cx, cy + sz * 0.28), st)
-            c.line(ui.canvas.Pt.new(cx + sz * 0.24, cy - sz * 0.16), ui.canvas.Pt.new(cx + sz * 0.24, cy + sz * 0.16), st)
-        }
-        .Dictionary => {
+        .Text => {
             // Minimal open book lines
             let w0 = sz * 0.28
             c.line(ui.canvas.Pt.new(cx - w0, cy - sz * 0.22), ui.canvas.Pt.new(cx + w0, cy - sz * 0.22), st)
             c.line(ui.canvas.Pt.new(cx - w0, cy), ui.canvas.Pt.new(cx + w0 * 0.72, cy), st)
             c.line(ui.canvas.Pt.new(cx - w0, cy + sz * 0.22), ui.canvas.Pt.new(cx + w0 * 0.45, cy + sz * 0.22), st)
-        }
-        .PostProcess => {
-            // Crisp magic-wand / sparkle diagonal for optional LLM cleanup
-            c.line(ui.canvas.Pt.new(cx - sz * 0.28, cy + sz * 0.28), ui.canvas.Pt.new(cx + sz * 0.14, cy - sz * 0.14), st)
-            c.line(ui.canvas.Pt.new(cx + sz * 0.22, cy - sz * 0.34), ui.canvas.Pt.new(cx + sz * 0.22, cy - sz * 0.14), ic_st(color, 1.2))
-            c.line(ui.canvas.Pt.new(cx + sz * 0.12, cy - sz * 0.24), ui.canvas.Pt.new(cx + sz * 0.32, cy - sz * 0.24), ic_st(color, 1.2))
-            c.line(ui.canvas.Pt.new(cx - sz * 0.26, cy - sz * 0.10), ui.canvas.Pt.new(cx - sz * 0.26, cy - sz * 0.02), ic_st(color.with_alpha(0.75), 1.4))
         }
         .History => {
             // Clock circle + hands

@@ -4,13 +4,12 @@ namespace voxblu.ui
 
 @derive(Copy, Eq, Show)
 pub enum Tab {
-    Start
-    Models
+    Home
+    Input
     Audio
-    Hotkey
     Overlay
-    Dictionary
-    PostProcess
+    Models
+    Text
     History
     Settings
 }
@@ -21,7 +20,8 @@ pub enum Msg {
     PauseOrResume
     CancelDictation
     CopyLiveText
-    ApplyProfile(u64)
+    SelectDiscordMode(u64)
+    ToggleAlwaysOnSingleStop
     SelectHudVisibility(u64)
     ToggleOverlayAlwaysOn
     ToggleOverlayTimer
@@ -119,7 +119,7 @@ pub enum Msg {
 }
 
 pub struct DashboardModel {
-    pub tab: voxblu.ui.Tab = .Start
+    pub tab: voxblu.ui.Tab = .Home
     pub cfg: voxblu.config.Config = voxblu.config.Config {}
     pub fonts: voxblu.ui.FontSlots = voxblu.ui.FontSlots {}
     pub dict_state: voxblu.state.DictState = .Idle
@@ -329,17 +329,57 @@ priv fn step_card(
     }
 }
 
+priv fn radio_option_card(
+    mut v: ui.View<voxblu.ui.Msg>,
+    key: str,
+    title: str,
+    sub: str,
+    selected: bool,
+    pal: voxblu.ui.Palette,
+    fonts: voxblu.ui.FontSlots,
+    move msg: voxblu.ui.Msg,
+) {
+    let st = v.style(ui.Style {
+        bg: .Some(if selected { pal.accent_soft } else { pal.card_alt })
+        hover_bg: .Some(if selected { pal.accent_soft } else { pal.card_elev })
+        border: .Some(if selected { pal.accent } else { pal.border })
+        border_w: if selected { 1.5 } else { 1.0 }
+        radius: 12.0
+        corners: .Squircle
+        pad: ui.Insets.xy(14.0, 11.0)
+    })
+    let outer_st = v.style(ui.Style {
+        border: .Some(if selected { pal.accent } else { pal.border_strong })
+        border_w: 1.8
+        corners: .Circle
+    })
+    v.row(key, ui.Box { w: .Fill, gap: 12.0, align: .Center, style: st }) { mut v =>
+        v.col("${key}-rd", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center, style: outer_st }) { mut v =>
+            if selected {
+                v.rect("${key}-dot", ui.Box { w: .Fixed { pt: 8.5 }, h: .Fixed { pt: 8.5 }, style: v.style(ui.Style { bg: .Some(pal.accent), corners: .Circle }) })
+            }
+        }
+        v.col("${key}-tx", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+            v.text("${key}-h", title, v.style(ui.Style { font: ui.Font.aligned(13.0, fonts.ui_semi, .Left), color: .Some(pal.text) }))
+            v.text("${key}-s", sub, v.style(ui.Style { font: ui.Font.aligned(11.3, fonts.ui_reg, .Left), color: .Some(pal.muted) }))
+        }
+        if selected {
+            vb_badge(mut v, "${key}-on", "Active", pal.accent, pal.accent.with_alpha(0.16), fonts)
+        }
+    }
+    v.on_click(move msg)
+}
+
 priv fn tab_heading(t: voxblu.ui.Tab) -> (str, str) {
     match t {
-        .Start => ("Start", "Dictate straight into any focused chat, editor, or terminal")
-        .Models => ("Models", "Fast CPU packs & 1-click GPU/ONNX engines, side by side")
-        .Audio => ("Audio", "Microphone input, speaker output, gain, chimes, and auto-stop")
-        .Hotkey => ("Hotkey", "Custom shortcuts, paste behavior, extra actions, and Test Area")
-        .Overlay => ("Overlay", "Tune Blu, floating HUD animations, position, and colors")
-        .Dictionary => ("Dictionary", "Text formatting, boosted words, and auto-replace rules")
-        .PostProcess => ("Post-Process", "Optional local Ollama or LLM cleanup (off by default)")
-        .History => ("History", "Private transcripts with model speed measurements")
-        .Settings => ("Settings", "Themes, updates, startup, folders, diagnostics, and privacy")
+        .Home => ("Home", "Start dictating or watch live words appear as you speak")
+        .Input => ("Input Mode", "Choose Always On, Push to Talk, or Toggle — and set your shortcut key")
+        .Audio => ("Audio", "Microphone input, speaker output, volume levels, and chimes")
+        .Overlay => ("Overlay", "Choose when the floating voice bar appears and how it looks")
+        .Models => ("Models", "Speech engines, languages, and speed vs. quality ratings")
+        .Text => ("Text & Rules", "Capitalization, filler cleanup, custom words, and optional LLM polish")
+        .History => ("History", "Search, copy, export, or clear past transcripts")
+        .Settings => ("Settings", "Theme, colors, startup, updates, folders, and diagnostics")
     }
 }
 
@@ -495,13 +535,12 @@ priv fn draw_main_content(
             }
 
             match m.tab {
-                .Start => draw_start(m, mut v, pal, cw)
-                .Models => draw_models(m, mut v, pal, cw)
+                .Home => draw_home(m, mut v, pal, cw)
+                .Input => draw_input(m, mut v, pal, cw)
                 .Audio => draw_audio(m, mut v, pal, cw)
-                .Hotkey => draw_hotkey(m, mut v, pal, cw)
                 .Overlay => draw_overlay_tab(m, mut v, pal, cw)
-                .Dictionary => draw_dict(m, mut v, pal, cw)
-                .PostProcess => draw_post_process(m, mut v, pal, cw)
+                .Models => draw_models(m, mut v, pal, cw)
+                .Text => draw_text_tab(m, mut v, pal, cw)
                 .History => draw_history(m, mut v, pal, cw)
                 .Settings => draw_settings(m, mut v, pal, cw)
             }
@@ -564,15 +603,14 @@ pub fn draw_dashboard(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>
                     vb_button(mut v, "top-go", if rec { "Stop" } else { "Dictate" }, if rec { .Danger } else { .Primary }, .Sm, pal, fonts, .ToggleDictation)
                 }
                 v.row("vt-nav1", ui.Box { w: .Fill, gap: 5.0 }) { mut v =>
-                    draw_compact_tab_pill(mut v, "cn-start", "Start", m.tab is .Start, if model_ok && m.cfg.hotkey_tested { 1 } else { 2 }, pal, fonts, .SelectTab(.Start))
-                    draw_compact_tab_pill(mut v, "cn-models", "Models", m.tab is .Models, if model_ok { 1 } else { 2 }, pal, fonts, .SelectTab(.Models))
+                    draw_compact_tab_pill(mut v, "cn-home", "Home", m.tab is .Home, if model_ok { 1 } else { 2 }, pal, fonts, .SelectTab(.Home))
+                    draw_compact_tab_pill(mut v, "cn-in", "Input", m.tab is .Input, 0, pal, fonts, .SelectTab(.Input))
                     draw_compact_tab_pill(mut v, "cn-audio", "Audio", m.tab is .Audio, 0, pal, fonts, .SelectTab(.Audio))
-                    draw_compact_tab_pill(mut v, "cn-hk", "Hotkey", m.tab is .Hotkey, if m.cfg.hotkey_tested { 1 } else { 3 }, pal, fonts, .SelectTab(.Hotkey))
-                    draw_compact_tab_pill(mut v, "cn-ov", "HUD", m.tab is .Overlay, 0, pal, fonts, .SelectTab(.Overlay))
+                    draw_compact_tab_pill(mut v, "cn-ov", "Overlay", m.tab is .Overlay, 0, pal, fonts, .SelectTab(.Overlay))
                 }
                 v.row("vt-nav2", ui.Box { w: .Fill, gap: 5.0 }) { mut v =>
-                    draw_compact_tab_pill(mut v, "cn-dict", "Dict", m.tab is .Dictionary, 0, pal, fonts, .SelectTab(.Dictionary))
-                    draw_compact_tab_pill(mut v, "cn-pp", "LLM", m.tab is .PostProcess, if m.cfg.post_process_enabled { 3 } else { 0 }, pal, fonts, .SelectTab(.PostProcess))
+                    draw_compact_tab_pill(mut v, "cn-models", "Models", m.tab is .Models, if model_ok { 1 } else { 2 }, pal, fonts, .SelectTab(.Models))
+                    draw_compact_tab_pill(mut v, "cn-txt", "Text", m.tab is .Text, 0, pal, fonts, .SelectTab(.Text))
                     draw_compact_tab_pill(mut v, "cn-hist", "History", m.tab is .History, 0, pal, fonts, .SelectTab(.History))
                     draw_compact_tab_pill(mut v, "cn-set", "Settings", m.tab is .Settings, if show_upd { 2 } else { 0 }, pal, fonts, .SelectTab(.Settings))
                 }
@@ -613,17 +651,16 @@ pub fn draw_dashboard(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>
             }
 
             v.spacer("sp-1", .Fixed { pt: 1.0 }, .Fixed { pt: 12.0 })
-            section_label(mut v, "grp-setup", "SETUP", pal, fonts)
-            nav_row(mut v, "n-start", .Start, "Start", m.tab is .Start, if model_ok && m.cfg.hotkey_tested { 1 } else { 2 }, pal, fonts, .SelectTab(.Start))
-            nav_row(mut v, "n-models", .Models, "Models", m.tab is .Models, if model_ok { 1 } else { 2 }, pal, fonts, .SelectTab(.Models))
+            section_label(mut v, "grp-voice", "VOICE", pal, fonts)
+            nav_row(mut v, "n-home", .Home, "Home", m.tab is .Home, if model_ok { 1 } else { 2 }, pal, fonts, .SelectTab(.Home))
+            nav_row(mut v, "n-input", .Input, "Input Mode", m.tab is .Input, if m.cfg.hotkey_tested { 1 } else { 3 }, pal, fonts, .SelectTab(.Input))
             nav_row(mut v, "n-audio", .Audio, "Audio", m.tab is .Audio, 0, pal, fonts, .SelectTab(.Audio))
-            nav_row(mut v, "n-hotkey", .Hotkey, "Hotkey", m.tab is .Hotkey, if m.cfg.hotkey_tested { 1 } else { 3 }, pal, fonts, .SelectTab(.Hotkey))
+            nav_row(mut v, "n-overlay", .Overlay, "Overlay", m.tab is .Overlay, 0, pal, fonts, .SelectTab(.Overlay))
 
             v.spacer("sp-2", .Fixed { pt: 1.0 }, .Fixed { pt: 10.0 })
-            section_label(mut v, "grp-custom", "STUDIO", pal, fonts)
-            nav_row(mut v, "n-overlay", .Overlay, "Overlay", m.tab is .Overlay, 0, pal, fonts, .SelectTab(.Overlay))
-            nav_row(mut v, "n-dict", .Dictionary, "Dictionary", m.tab is .Dictionary, 0, pal, fonts, .SelectTab(.Dictionary))
-            nav_row(mut v, "n-pp", .PostProcess, if medium { "LLM" } else { "Post-Process" }, m.tab is .PostProcess, if m.cfg.post_process_enabled { 3 } else { 0 }, pal, fonts, .SelectTab(.PostProcess))
+            section_label(mut v, "grp-app", "APP", pal, fonts)
+            nav_row(mut v, "n-models", .Models, "Models", m.tab is .Models, if model_ok { 1 } else { 2 }, pal, fonts, .SelectTab(.Models))
+            nav_row(mut v, "n-text", .Text, if medium { "Text" } else { "Text & Rules" }, m.tab is .Text, if m.cfg.post_process_enabled { 3 } else { 0 }, pal, fonts, .SelectTab(.Text))
             nav_row(mut v, "n-hist", .History, "History", m.tab is .History, 0, pal, fonts, .SelectTab(.History))
             nav_row(mut v, "n-set", .Settings, "Settings", m.tab is .Settings, if show_upd { 2 } else { 0 }, pal, fonts, .SelectTab(.Settings))
 
@@ -681,9 +718,9 @@ pub fn draw_dashboard(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>
     }
 }
 
-// ---- 1. START ----
+// ---- 1. HOME (Calm, uncluttered — dictate, see live words, and jump to Input Mode) ----
 
-priv fn draw_start(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, pal: voxblu.ui.Palette, cw: f32) {
+priv fn draw_home(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, pal: voxblu.ui.Palette, cw: f32) {
     let fonts = m.fonts
     let narrow = cw < 560.0
     let inner_w = std.num.max(220.0, cw - (if narrow { 28.0 } else { 40.0 }))
@@ -692,17 +729,14 @@ priv fn draw_start(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
     let m_st = v.style(ui.Style { font: ui.Font.aligned(12.0, fonts.ui_reg, .Left), color: .Some(pal.muted) })
 
     let engine_ok = if m.cfg.active_engine == "tinyasr" { m.model_loaded && m.vad_installed } else { m.ext_runtime_ready }
-    let active_label = if m.cfg.active_engine == "tinyasr" { m.cfg.active_pack } else { m.cfg.active_engine }
-    let mic_ok = !m.input_devices.is_empty()
-    let mic_lbl = voxblu.host.device_label(m.input_devices, m.cfg.mic_device)
-    let out_lbl = voxblu.host.device_label(m.output_devices, m.cfg.output_device)
     let combo = voxblu.hotkey.active_combo(m.cfg)
     let mode_lbl = voxblu.config.trigger_short_label(m.cfg.trigger_mode)
     let live_lbl = voxblu.config.live_typing_label(m.cfg.live_typing)
     let rec = m.dict_state is .Listening || m.dict_state is .Detecting || m.dict_state is .Paused
     let paused = m.dict_state is .Paused
     let active_flow = rec || (m.dict_state is .Polishing)
-    let ready_count: u64 = (if engine_ok { 1u64 } else { 0u64 }) + (if mic_ok { 1u64 } else { 0u64 }) + (if m.cfg.hotkey_tested { 1u64 } else { 0u64 }) + 1u64
+    let live_wc = voxblu.state.count_words(m.live_text)
+    let timer_str = voxblu.state.format_timer_mmss(m.rec_elapsed_ms)
 
     let hero_st = v.style(ui.Style {
         gradient: .Some(ui.Gradient { from: pal.hero_from, to: pal.hero_to, vertical: false, rim_alpha: 0.06 })
@@ -732,37 +766,8 @@ priv fn draw_start(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
     let p_ring = m.wave_ring.clone()
     let p_pv = m.dict_state is .Idle
     let wave_w = std.num.clamp(inner_w - 28.0, 180.0, 540.0)
-    let lt_ix: u64 = match m.cfg.live_typing {
-        .OnStop => 0u64
-        .LiveWords => 1u64
-        .LiveStream => 2u64
-        .CaptionOnly => 3u64
-    }
-    let trig_ix: u64 = match m.cfg.trigger_mode {
-        .Toggle => 0u64
-        .PushToTalk => 1u64
-        .HandsFree => 2u64
-        .AlwaysOn => 3u64
-    }
-    let hud_vis_ix: u64 = if m.cfg.overlay_position is .Hidden {
-        2u64
-    } else if m.cfg.overlay_always_on {
-        1u64
-    } else {
-        0u64
-    }
-    let prof_opt = voxblu.config.detect_profile(m.cfg)
-    let prof_ix: u64 = match prof_opt {
-        .Some(.Precision) => 0u64
-        .Some(.LiveFlow) => 1u64
-        .Some(.HandsFree) => 2u64
-        .Some(.Studio) => 3u64
-        .None => 9u64
-    }
-    let live_wc = voxblu.state.count_words(m.live_text)
-    let timer_str = voxblu.state.format_timer_mmss(m.rec_elapsed_ms)
 
-    v.col("st-hero", ui.Box { w: .Fill, gap: 13.0, style: hero_st }) { mut v =>
+    v.col("st-hero", ui.Box { w: .Fill, gap: 14.0, style: hero_st }) { mut v =>
         v.row("sh-top", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
             v.canvas("sh-blu", ui.Size { w: if narrow { 44.0 } else { 54.0 }, h: if narrow { 44.0 } else { 54.0 } }) { mut ctx, _t =>
                 let sz: f32 = if narrow { 44.0 } else { 54.0 }
@@ -770,18 +775,17 @@ priv fn draw_start(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
             }
             v.col("sh-tx", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
                 let h_title = if active_flow {
-                    if paused { "Paused — ${timer_str}" } else if m.dict_state is .Polishing { "Polishing transcript…" } else { "Listening live — ${timer_str}" }
+                    if paused { "Paused — ${timer_str}" } else if m.dict_state is .Polishing { "Finishing…" } else { "Listening — ${timer_str}" }
                 } else if engine_ok {
-                    "Ready when you are"
+                    "Ready to dictate"
                 } else {
-                    "Meet Blu — quick setup"
+                    "Install a speech model to start"
                 }
                 v.text("sh-h", h_title, v.style(ui.Style {
-                    font: ui.Font.aligned(if narrow { 15.5 } else { 17.5 }, fonts.display, .Left)
+                    font: ui.Font.aligned(if narrow { 15.5 } else { 18.0 }, fonts.display, .Left)
                     color: .Some(pal.text)
                 }))
-                let hud_lbl = if hud_vis_ix == 1u64 { "HUD Always On" } else if hud_vis_ix == 2u64 { "HUD Hidden" } else { "HUD On Speak" }
-                v.text("sh-s", if engine_ok { "${active_label} · ${mode_lbl} ${combo} · ${live_lbl} · ${hud_lbl}" } else { "Install a TinyASR pack or Pro ONNX engine in Models." }, m_st)
+                v.text("sh-s", if engine_ok { "${mode_lbl}  ·  ${live_lbl}  ·  ${combo}" } else { "Pick a small CPU pack or Pro ONNX engine in Models." }, m_st)
             }
             if !narrow {
                 if active_flow {
@@ -791,206 +795,70 @@ priv fn draw_start(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
                 }
             }
         }
-        v.row("st-stage", ui.Box { w: .Fill, h: .Fixed { pt: 60.0 }, align: .Center, justify: .Center, style: stage_st }) { mut v =>
-            v.canvas("st-wave", ui.Size { w: wave_w, h: 50.0 }) { mut ctx, _t =>
-                paint_preset(mut ctx, p_preset, wave_w, 50.0, p_phase, p_e, p_ring, p_state, pal, p_pv)
+        v.row("st-stage", ui.Box { w: .Fill, h: .Fixed { pt: 58.0 }, align: .Center, justify: .Center, style: stage_st }) { mut v =>
+            v.canvas("st-wave", ui.Size { w: wave_w, h: 48.0 }) { mut ctx, _t =>
+                paint_preset(mut ctx, p_preset, wave_w, 48.0, p_phase, p_e, p_ring, p_state, pal, p_pv)
             }
         }
-        // Real-time live transcript box right inside the hero while speaking (or when HUD Always On)
-        if active_flow || m.cfg.overlay_always_on {
-            let lf_st = v.style(ui.Style {
-                bg: .Some(pal.card)
-                border: .Some(if rec { pal.accent.with_alpha(0.45) } else { pal.border })
-                border_w: 1.0
-                radius: 12.0
-                corners: .Squircle
-                pad: ui.Insets.xy(14.0, 11.0)
-            })
-            v.col("st-livefeed", ui.Box { w: .Fill, gap: 6.0, style: lf_st }) { mut v =>
-                v.row("lf-top", ui.Box { w: .Fill, gap: 7.0, align: .Center }) { mut v =>
-                    status_dot(mut v, "lf-dot", if paused { pal.warn } else if rec { pal.accent } else { pal.ok }, 6.5)
-                    v.text("lf-lbl", if active_flow { "Live words · ${timer_str} · ${live_wc}w" } else { "Live caption ready (Always On)" }, v.style(ui.Style {
-                        font: ui.Font.aligned(10.8, fonts.ui_semi, .Left)
-                        text_trim: .Cap
-                        color: .Some(if paused { pal.warn } else if rec { pal.accent } else { pal.muted })
-                    }))
-                    v.spacer("lf-sp", .Fill, .Fixed { pt: 1.0 })
-                    if !m.live_text.is_empty() {
-                        vb_button(mut v, "lf-cp", "Copy", .Ghost, .Sm, pal, fonts, .CopyLiveText)
-                    }
-                }
-                let shown_live = if !m.live_text.is_empty() {
-                    m.live_text
-                } else if paused {
-                    "Recording paused — press Resume to keep speaking, or Stop to finish."
-                } else if rec {
-                    "Speak now — words stream here and on your floating HUD in real time…"
-                } else if !m.last_transcript.is_empty() {
-                    "Last: ${m.last_transcript}"
-                } else {
-                    "Press Start (or ${combo}) to watch your words stream live on screen."
-                }
-                v.text("lf-txt", shown_live, v.style(ui.Style {
-                    font: ui.Font.aligned(14.0, fonts.ui_med, .Left)
-                    color: .Some(if m.live_text.is_empty() { pal.muted } else { pal.text })
+        let lf_st = v.style(ui.Style {
+            bg: .Some(pal.card)
+            border: .Some(if rec { pal.accent.with_alpha(0.45) } else { pal.border })
+            border_w: 1.0
+            radius: 12.0
+            corners: .Squircle
+            pad: ui.Insets.xy(14.0, 12.0)
+        })
+        v.col("st-livefeed", ui.Box { w: .Fill, gap: 6.0, style: lf_st }) { mut v =>
+            v.row("lf-top", ui.Box { w: .Fill, gap: 7.0, align: .Center }) { mut v =>
+                status_dot(mut v, "lf-dot", if paused { pal.warn } else if rec { pal.accent } else { pal.ok }, 6.5)
+                v.text("lf-lbl", if active_flow { "Live transcript · ${timer_str} · ${live_wc} words" } else if !m.last_transcript.is_empty() { "Last transcript" } else { "Live transcript" }, v.style(ui.Style {
+                    font: ui.Font.aligned(10.8, fonts.ui_semi, .Left)
+                    text_trim: .Cap
+                    color: .Some(if paused { pal.warn } else if rec { pal.accent } else { pal.muted })
                 }))
+                v.spacer("lf-sp", .Fill, .Fixed { pt: 1.0 })
+                if !m.live_text.is_empty() {
+                    vb_button(mut v, "lf-cp", "Copy", .Ghost, .Sm, pal, fonts, .CopyLiveText)
+                }
             }
+            let shown_live = if !m.live_text.is_empty() {
+                m.live_text
+            } else if paused {
+                "Paused — click Resume to keep speaking, or Stop to finish."
+            } else if rec {
+                "Speak now — your words will appear here in real time."
+            } else if !m.last_transcript.is_empty() {
+                m.last_transcript
+            } else {
+                "Click Start Dictation (or press ${combo}) and speak."
+            }
+            v.text("lf-txt", shown_live, v.style(ui.Style {
+                font: ui.Font.aligned(14.0, fonts.ui_med, .Left)
+                color: .Some(if m.live_text.is_empty() && m.last_transcript.is_empty() { pal.muted } else { pal.text })
+            }))
         }
-        if narrow {
-            v.col("sh-acts-n", ui.Box { w: .Fill, gap: 9.0 }) { mut v =>
-                v.row("sh-btns-n", ui.Box { w: .Fill, gap: 7.0, align: .Center }) { mut v =>
-                    if !engine_ok {
-                        vb_button(mut v, "sh-go", "Install Best (32 MB)", .Primary, .Sm, pal, fonts, .DownloadRecommended)
-                    } else {
-                        vb_button(mut v, "sh-go", if rec { "Stop" } else { "Start" }, if rec { .Danger } else { .Primary }, .Sm, pal, fonts, .ToggleDictation)
-                    }
-                    if rec {
-                        vb_button(mut v, "sh-pz", if paused { "Resume" } else { "Pause" }, .Secondary, .Sm, pal, fonts, .PauseOrResume)
-                        vb_button(mut v, "sh-cn", "Cancel", .Ghost, .Sm, pal, fonts, .CancelDictation)
-                    } else {
-                        vb_button(mut v, "sh-prev", "Preview", .Secondary, .Sm, pal, fonts, .PreviewOverlay)
-                    }
-                }
-                vb_button(mut v, "sh-aon-n", if m.cfg.overlay_always_on && !(m.cfg.overlay_position is .Hidden) { "HUD Always On: ON" } else { "Keep HUD Always On" }, if m.cfg.overlay_always_on && !(m.cfg.overlay_position is .Hidden) { .Primary } else { .Secondary }, .Sm, pal, fonts, .ToggleOverlayAlwaysOn)
+        v.row("sh-acts", ui.Box { w: .Fill, gap: 9.0, align: .Center }) { mut v =>
+            if !engine_ok {
+                vb_button(mut v, "sh-go", if narrow { "Install (32 MB)" } else { "Install Default Model (32 MB)" }, .Primary, if narrow { .Sm } else { .Md }, pal, fonts, .DownloadRecommended)
+            } else {
+                vb_button(mut v, "sh-go", if rec { "Stop" } else { "Start Dictation" }, if rec { .Danger } else { .Primary }, if narrow { .Sm } else { .Md }, pal, fonts, .ToggleDictation)
             }
-        } else {
-            v.row("sh-acts", ui.Box { w: .Fill, gap: 9.0, align: .Center }) { mut v =>
-                if !engine_ok {
-                    vb_button(mut v, "sh-go", "Install Best Model (32 MB)", .Primary, .Md, pal, fonts, .DownloadRecommended)
-                } else {
-                    vb_button(mut v, "sh-go", if rec { "Stop & Finish" } else { "Start Dictation" }, if rec { .Danger } else { .Primary }, .Md, pal, fonts, .ToggleDictation)
-                }
-                if rec {
-                    vb_button(mut v, "sh-pz", if paused { "Resume" } else { "Pause" }, .Secondary, .Md, pal, fonts, .PauseOrResume)
-                    vb_button(mut v, "sh-cn", "Cancel", .Ghost, .Md, pal, fonts, .CancelDictation)
-                } else {
-                    vb_button(mut v, "sh-prev", "Preview HUD", .Secondary, .Md, pal, fonts, .PreviewOverlay)
-                }
+            if rec {
+                vb_button(mut v, "sh-pz", if paused { "Resume" } else { "Pause" }, .Secondary, if narrow { .Sm } else { .Md }, pal, fonts, .PauseOrResume)
+                vb_button(mut v, "sh-cn", "Cancel", .Ghost, if narrow { .Sm } else { .Md }, pal, fonts, .CancelDictation)
+            } else {
+                vb_button(mut v, "sh-mode", "Input Mode & Key", .Secondary, if narrow { .Sm } else { .Md }, pal, fonts, .SelectTab(.Input))
+            }
+            if !narrow {
                 v.spacer("sh-sp", .Fill, .Fixed { pt: 1.0 })
-                let aon_on = m.cfg.overlay_always_on && !(m.cfg.overlay_position is .Hidden)
-                vb_switch(mut v, "sh-aon", "Always-On HUD", aon_on, pal, fonts, .ToggleOverlayAlwaysOn)
-            }
-        }
-        v.row("sh-spd-r", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
-            let lt_hint = match m.cfg.live_typing {
-                .LiveStream => "Live Stream writes & revises words token-by-token right at your cursor as you speak."
-                .LiveWords => "Live Words writes stabilized words right at your cursor as you speak (~0.5s, low flicker)."
-                .CaptionOnly => "HUD Only displays real-time captions on screen without pasting or typing into apps."
-                .OnStop => "On Stop shows live HUD words while speaking, then pastes cleanly on stop."
-            }
-            v.text("sh-lt-h", lt_hint, v.style(ui.Style { font: ui.Font.aligned(10.8, fonts.ui_reg, .Left), color: .Some(pal.subtle) }))
-            if !narrow && m.last_transcribe_ms > 0i64 {
-                v.spacer("sh-spd-sp", .Fill, .Fixed { pt: 1.0 })
-                vb_badge(mut v, "sh-spd", "Last: ${format_speed(m.last_audio_ms, m.last_transcribe_ms)}", pal.ok, pal.ok.with_alpha(0.14), fonts)
-            }
-        }
-        if (m.last_paste_status.starts_with("Live HUD") || (m.cfg.trigger_mode is .PushToTalk && voxblu.hotkey.combo_has_modifiers(m.cfg.ptt_hotkey))) && m.session_kind.starts_with("wayland") && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
-            v.text("sh-ptt-tip", "Wayland tip: holding ${m.cfg.ptt_hotkey} blocks live letters in other apps, so VoxBlu pastes cleanly on release. For real-time typing at your cursor, bind a Toggle key (voxblu-ctl toggle) or use a single PTT key (e.g. F9).", v.style(ui.Style { font: ui.Font.aligned(10.8, fonts.ui_med, .Left), color: .Some(pal.warn) }))
-        }
-    }
-
-    // Experience Profiles & Quick Mode Controls (always right up front on Start!)
-    v.col("st-ctrls", ui.Box { w: .Fill, gap: 12.0, style: cst }) { mut v =>
-        v.row("sc-hdr", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-            v.text("sc-h", "Experience & live controls", h_st)
-            v.spacer("sc-sp", .Fill, .Fixed { pt: 1.0 })
-            let badge_txt = match prof_opt {
-                .Some(p) => voxblu.config.profile_label(p)
-                .None => "Custom"
-            }
-            vb_badge(mut v, "sc-pb", badge_txt, pal.accent, pal.accent_soft, fonts)
-        }
-        if narrow {
-            v.col("sc-prof-n", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
-                v.text("scp-l", "One-click mode", m_st)
-                v.row("scp-r1", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
-                    vb_button(mut v, "pf-0", "Precision", if prof_ix == 0u64 { .Primary } else { .Secondary }, .Sm, pal, fonts, .ApplyProfile(0u64))
-                    vb_button(mut v, "pf-1", "Live Flow", if prof_ix == 1u64 { .Primary } else { .Secondary }, .Sm, pal, fonts, .ApplyProfile(1u64))
-                }
-                v.row("scp-r2", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
-                    vb_button(mut v, "pf-2", "Hands-Free", if prof_ix == 2u64 { .Primary } else { .Secondary }, .Sm, pal, fonts, .ApplyProfile(2u64))
-                    vb_button(mut v, "pf-3", "Studio (Video)", if prof_ix == 3u64 { .Primary } else { .Secondary }, .Sm, pal, fonts, .ApplyProfile(3u64))
+                if m.last_transcribe_ms > 0i64 {
+                    vb_badge(mut v, "sh-spd", format_speed(m.last_audio_ms, m.last_transcribe_ms), pal.ok, pal.ok.with_alpha(0.14), fonts)
                 }
             }
-        } else {
-            v.row("sc-prof", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-                v.text("scp-l", "Preset", m_st)
-                vb_button(mut v, "pf-0", "Precision", if prof_ix == 0u64 { .Primary } else { .Secondary }, .Sm, pal, fonts, .ApplyProfile(0u64))
-                vb_button(mut v, "pf-1", "Live Flow", if prof_ix == 1u64 { .Primary } else { .Secondary }, .Sm, pal, fonts, .ApplyProfile(1u64))
-                vb_button(mut v, "pf-2", "Hands-Free", if prof_ix == 2u64 { .Primary } else { .Secondary }, .Sm, pal, fonts, .ApplyProfile(2u64))
-                vb_button(mut v, "pf-3", "Studio / Video", if prof_ix == 3u64 { .Primary } else { .Secondary }, .Sm, pal, fonts, .ApplyProfile(3u64))
-                v.spacer("scp-sp", .Fill, .Fixed { pt: 1.0 })
-                v.text("scp-d", "Instantly configures HUD & streaming", v.style(ui.Style { font: ui.Font.aligned(10.5, fonts.ui_reg, .Right), color: .Some(pal.subtle) }))
-            }
         }
-        divider(mut v, "sc-dv1", pal)
-        if narrow {
-            v.col("sc-togs-n", ui.Box { w: .Fill, gap: 9.0 }) { mut v =>
-                v.col("st-tr-n", ui.Box { w: .Fill, gap: 5.0 }) { mut v =>
-                    v.text("st-tr-l", "Trigger mode", m_st)
-                    vb_segments(mut v, "st-tr", ["Tap", "Hold", "Auto", "Always"], trig_ix, inner_w, pal, fonts) { ix => .SelectTriggerMode(ix) }
-                }
-                v.col("st-wr-n", ui.Box { w: .Fill, gap: 5.0 }) { mut v =>
-                    v.text("st-wr-l", "Writing mode", m_st)
-                    vb_segments(mut v, "st-wr", ["Stop", "Words", "Stream", "HUD"], lt_ix, inner_w, pal, fonts) { ix => .SelectLiveTyping(ix) }
-                }
-                v.col("st-hv-n", ui.Box { w: .Fill, gap: 5.0 }) { mut v =>
-                    v.text("st-hv-l", "Floating HUD", m_st)
-                    vb_segments(mut v, "st-hv", ["On Speak", "Always On", "Hidden"], hud_vis_ix, inner_w, pal, fonts) { ix => .SelectHudVisibility(ix) }
-                }
-            }
-        } else {
-            v.row("sc-r1", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
-                v.col("st-tr-lw", ui.Box { w: .Fixed { pt: 92.0 } }) { mut v => v.text("st-tr-l", "Trigger", m_st) }
-                vb_segments(mut v, "st-tr", ["Tap", "Hold (PTT)", "Hands-Free", "Always-On"], trig_ix, std.num.min(372.0, inner_w - 110.0), pal, fonts) { ix => .SelectTriggerMode(ix) }
-                v.spacer("st-tr-sp", .Fill, .Fixed { pt: 1.0 })
-            }
-            v.row("sc-r2", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
-                v.col("st-wr-lw", ui.Box { w: .Fixed { pt: 92.0 } }) { mut v => v.text("st-wr-l", "Writing", m_st) }
-                vb_segments(mut v, "st-wr", ["On Stop", "Live Words", "Live Stream", "HUD Only"], lt_ix, std.num.min(372.0, inner_w - 110.0), pal, fonts) { ix => .SelectLiveTyping(ix) }
-                v.spacer("st-wr-sp", .Fill, .Fixed { pt: 1.0 })
-            }
-            v.row("sc-r3", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
-                v.col("st-hv-lw", ui.Box { w: .Fixed { pt: 92.0 } }) { mut v => v.text("st-hv-l", "Overlay HUD", m_st) }
-                vb_segments(mut v, "st-hv", ["On Speak", "Always On", "Hidden"], hud_vis_ix, std.num.min(294.0, inner_w - 110.0), pal, fonts) { ix => .SelectHudVisibility(ix) }
-                v.spacer("st-hv-sp", .Fill, .Fixed { pt: 1.0 })
-            }
+        if m.last_paste_status.starts_with("Live HUD") && m.session_kind.starts_with("wayland") {
+            v.text("sh-ptt-tip", "Tip: holding ${m.cfg.ptt_hotkey} blocks live letters in other apps on Wayland, so VoxBlu pasted on release. Switch Input Mode to Toggle or Always On for live typing at your cursor.", v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.ui_med, .Left), color: .Some(pal.warn) }))
         }
-    }
-
-    if !m.last_transcript.is_empty() {
-        v.col("st-last", ui.Box { w: .Fill, gap: 6.0, style: cst }) { mut v =>
-            v.row("sl-top", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-                v.text("sl-h", "Last dictation output", h_st)
-                if !m.last_paste_status.is_empty() && !narrow {
-                    vb_badge(mut v, "sl-st", m.last_paste_status, pal.accent, pal.accent_soft, fonts)
-                }
-                v.spacer("sl-sp", .Fill, .Fixed { pt: 1.0 })
-                if !m.last_model_id.is_empty() {
-                    v.text("sl-md", m.last_model_id, v.style(ui.Style { font: ui.Font.aligned(10.5, fonts.tab_mono, .Right), color: .Some(pal.subtle) }))
-                }
-            }
-            v.text("sl-txt", m.last_transcript, v.style(ui.Style { font: ui.Font.aligned(12.6, fonts.ui_reg, .Left), color: .Some(pal.text) }))
-        }
-    }
-
-    v.col("st-steps", ui.Box { w: .Fill, gap: 9.0 }) { mut v =>
-        v.row("steps-hdr", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
-            v.text("steps-h", "Quick setup", h_st)
-            v.spacer("steps-sp", .Fill, .Fixed { pt: 1.0 })
-            vb_badge(
-                mut v,
-                "steps-ct",
-                "${ready_count} of 4 ready",
-                if ready_count == 4u64 { pal.ok } else { pal.accent },
-                if ready_count == 4u64 { pal.ok.with_alpha(0.14) } else { pal.accent_soft },
-                fonts,
-            )
-        }
-        step_card(mut v, "sp-1", "1", "Speech engine", if engine_ok { "Active: ${active_label}" } else { "Pick TinyASR or Pro ONNX engine" }, engine_ok, if engine_ok { "Manage" } else { "Choose" }, pal, fonts, .SelectTab(.Models))
-        step_card(mut v, "sp-2", "2", "Audio devices", "Mic: ${mic_lbl} · Out: ${out_lbl}", mic_ok, "Configure", pal, fonts, .SelectTab(.Audio))
-        step_card(mut v, "sp-3", "3", "Hotkey & writing mode", "${mode_lbl} ${combo} · ${live_lbl}", m.cfg.hotkey_tested, if m.cfg.hotkey_tested { "Configure" } else { "Set & test" }, pal, fonts, .SelectTab(.Hotkey))
-        step_card(mut v, "sp-4", "4", "Overlay look", "${voxblu.config.preset_label(m.cfg.overlay_preset)} · ${voxblu.config.position_label(m.cfg.overlay_position)}", true, "Customize", pal, fonts, .SelectTab(.Overlay))
     }
 
     // Recent Transcripts
@@ -1001,7 +869,7 @@ priv fn draw_start(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, p
             vb_button(mut v, "rec-all", "View all", .Ghost, .Sm, pal, fonts, .SelectTab(.History))
         }
         if m.history.is_empty() {
-            v.text("rec-empty", "Click any chat or editor, press ${combo}, and speak.", m_st)
+            v.text("rec-empty", "Your recent dictations will appear here (100% local).", m_st)
         } else {
             let shown: u64 = 0u64
             let idx = m.history.len()
@@ -1965,7 +1833,7 @@ priv fn slot_title(slot: u64) -> str {
     }
 }
 
-priv fn draw_hotkey(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, pal: voxblu.ui.Palette, cw: f32) {
+priv fn draw_input(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, pal: voxblu.ui.Palette, cw: f32) {
     let fonts = m.fonts
     let narrow = cw < 560.0
     let inner_w = std.num.max(220.0, cw - (if narrow { 28.0 } else { 36.0 }))
@@ -1974,122 +1842,67 @@ priv fn draw_hotkey(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, 
     let row_h = v.style(ui.Style { font: ui.Font.aligned(12.6, fonts.ui_semi, .Left), color: .Some(pal.text) })
     let m_st = v.style(ui.Style { font: ui.Font.aligned(11.4, fonts.ui_reg, .Left), color: .Some(pal.muted) })
 
-    let trig_ix: u64 = match m.cfg.trigger_mode {
-        .Toggle => 0u64
-        .PushToTalk => 1u64
-        .HandsFree => 2u64
-        .AlwaysOn => 3u64
-    }
-    let lt_ix: u64 = match m.cfg.live_typing {
-        .OnStop => 0u64
-        .LiveWords => 1u64
-        .LiveStream => 2u64
-        .CaptionOnly => 3u64
-    }
+    let is_always_on = m.cfg.trigger_mode is .AlwaysOn || m.cfg.trigger_mode is .HandsFree
     let is_ptt = m.cfg.trigger_mode is .PushToTalk
+    let is_toggle = m.cfg.trigger_mode is .Toggle
     let combo = voxblu.hotkey.active_combo(m.cfg)
     let ed_combo = slot_combo(m)
     let ed_is_opt = m.hotkey_slot == 2u64 || m.hotkey_slot == 3u64
     let is_mac = m.session_kind == "macos"
     let rec = m.dict_state is .Listening || m.dict_state is .Detecting || m.dict_state is .Paused
 
-    // 1. Live Writing Mode (On Stop / Live Words / Live Stream / HUD Only)
-    v.col("hk-live", ui.Box { w: .Fill, gap: 11.0, style: cst }) { mut v =>
-        v.col("hl-hd", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-            v.text("hl-h", "Writing mode", h_st)
-            let lt_desc = match m.cfg.live_typing {
-                .OnStop => "Live words appear on the HUD while speaking, then paste once when you stop — cleanest punctuation."
-                .LiveWords => "Writes stabilized words straight into your focused window as you speak (~0.5s, minimal edits)."
-                .LiveStream => "Antigravity-style live feedback: writes & revises words token-by-token right at your cursor. TinyASR streams live; ONNX engines flush phrases on pause."
-                .CaptionOnly => "Pure live subtitles on the floating HUD & Start Live Feed — never touches your clipboard or types into apps."
+    // 1. Input Mode (Discord-style clear radio cards: Always On / Push to Talk / Toggle)
+    v.col("hk-mode", ui.Box { w: .Fill, gap: 10.0, style: cst }) { mut v =>
+        v.col("hkm-hd", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+            v.text("hkm-h", "Input Mode", h_st)
+            v.text("hkm-s", "Pick how you want to start and stop speaking.", m_st)
+        }
+        radio_option_card(
+            mut v, "dm-aon",
+            "Always On",
+            "Stays listening and finishes each sentence after a pause. Best for real-time dictation.",
+            is_always_on, pal, fonts, .SelectDiscordMode(0u64),
+        )
+        radio_option_card(
+            mut v, "dm-ptt",
+            "Push to Talk",
+            "Hold your shortcut key while speaking, then release to finish.",
+            is_ptt, pal, fonts, .SelectDiscordMode(1u64),
+        )
+        radio_option_card(
+            mut v, "dm-tog",
+            "Toggle",
+            "Press your shortcut key once to start, and press again to stop.",
+            is_toggle, pal, fonts, .SelectDiscordMode(2u64),
+        )
+        if is_always_on {
+            divider(mut v, "dm-dv", pal)
+            let as_lbl = if m.cfg.auto_stop_secs == 0u32 { "Default (2–3s)" } else { "${m.cfg.auto_stop_secs}s" }
+            if narrow {
+                v.col("dm-ao-n", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+                    vb_switch(mut v, "dm-one", "Stop after 1 sentence", m.cfg.trigger_mode is .HandsFree, pal, fonts, .ToggleAlwaysOnSingleStop)
+                    vb_button(mut v, "dm-sil", "Pause silence: ${as_lbl}", .Secondary, .Sm, pal, fonts, .CycleAutoStop)
+                }
+            } else {
+                v.row("dm-ao", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                    vb_switch(mut v, "dm-one", "Stop after 1 sentence", m.cfg.trigger_mode is .HandsFree, pal, fonts, .ToggleAlwaysOnSingleStop)
+                    v.spacer("dm-sp", .Fill, .Fixed { pt: 1.0 })
+                    vb_button(mut v, "dm-sil", "Pause silence: ${as_lbl}", .Secondary, .Sm, pal, fonts, .CycleAutoStop)
+                }
             }
-            v.text("hl-s", lt_desc, m_st)
-        }
-        vb_segments(mut v, "hl-seg", if narrow { ["Stop", "Words", "Stream", "HUD"] } else { ["On Stop", "Live Words", "Live Stream", "HUD Only"] }, lt_ix, std.num.min(410.0, inner_w), pal, fonts) { ix => .SelectLiveTyping(ix) }
-        if !is_mac && m.session_kind.starts_with("wayland") && !m.has_wtype && !m.has_ydotool && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
-            v.text("hl-warn", "Tip: install wtype (or ydotool) so live words type directly into other apps. Until then, words stream inside the HUD & Start Live Feed.", v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.ui_med, .Left), color: .Some(pal.warn) }))
-        }
-        if !is_mac && m.session_kind.starts_with("wayland") && (m.last_paste_status.starts_with("Live HUD") || ((m.cfg.trigger_mode is .PushToTalk) && voxblu.hotkey.combo_has_modifiers(m.cfg.ptt_hotkey))) && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
-            v.text("hl-ptt-warn", "Wayland tip: holding ${m.cfg.ptt_hotkey} blocks live letters in other apps, so VoxBlu streams inside the HUD and pastes cleanly on release. Use a Toggle bind (voxblu-ctl toggle) or a single PTT key (e.g. F9) for real-time typing at your cursor.", v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.ui_med, .Left), color: .Some(pal.warn) }))
         }
     }
 
-    // 2. Typing Output & Clipboard Handling
-    v.col("hk-out", ui.Box { w: .Fill, gap: 13.0, style: cst }) { mut v =>
-        v.col("ho-hd", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-            v.text("ho-h", "Paste method & clipboard handling", h_st)
-            v.text("ho-s", "Smart Paste uses Ctrl+V in chats/editors and Ctrl+Shift+V inside terminals on Hyprland.", m_st)
-        }
-        let om_ix: u64 = match m.cfg.output_mode {
-            .SmartPaste => 0u64, .CtrlShiftV => 1u64, .TerminalPaste => 2u64, .DirectType => 3u64, .CopyOnly => 4u64
-        }
-        vb_segments(mut v, "ho-seg", ["Smart", "Ctrl+Sh+V", "Shift+Ins", "Type", "Copy"], om_ix, std.num.min(520.0, inner_w), pal, fonts) { ix => .SelectOutputMode(ix) }
-        if narrow {
-            v.col("ho-opts-n", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
-                vb_switch(mut v, "ho-rest", "Restore clipboard", m.cfg.restore_clipboard, pal, fonts, .ToggleRestoreClipboard)
-                vb_switch(mut v, "ho-ent", "Auto-Enter (send)", m.cfg.auto_enter, pal, fonts, .ToggleAutoEnter)
-                vb_switch(mut v, "ho-sp", "Trailing space", m.cfg.trailing_space, pal, fonts, .ToggleTrailingSpace)
-            }
-            v.col("ho-opts2-n", ui.Box { w: .Fill, gap: 7.0 }) { mut v =>
-                v.row("ho-o2r1", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-                    vb_button(mut v, "ho-del", "Delay: ${m.cfg.paste_delay_ms}ms", .Secondary, .Sm, pal, fonts, .CyclePasteDelay)
-                    vb_button(mut v, "ho-max", "Max: ${m.cfg.max_duration_secs}s", .Secondary, .Sm, pal, fonts, .CycleMaxDuration)
-                }
-                v.row("ho-o2r2", ui.Box { w: .Fill, align: .Center }) { mut v =>
-                    vb_button(mut v, "ho-rdel", "Restore after: ${m.cfg.clipboard_restore_ms}ms", .Secondary, .Sm, pal, fonts, .CycleClipboardRestoreMs)
-                }
-            }
-        } else {
-            v.row("ho-opts", ui.Box { w: .Fill, gap: 14.0, align: .Center }) { mut v =>
-                vb_switch(mut v, "ho-rest", "Restore clipboard", m.cfg.restore_clipboard, pal, fonts, .ToggleRestoreClipboard)
-                vb_switch(mut v, "ho-ent", "Auto-Enter (send)", m.cfg.auto_enter, pal, fonts, .ToggleAutoEnter)
-                vb_switch(mut v, "ho-sp", "Trailing space", m.cfg.trailing_space, pal, fonts, .ToggleTrailingSpace)
-            }
-            v.row("ho-opts2", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-                vb_button(mut v, "ho-del", "Paste delay: ${m.cfg.paste_delay_ms}ms", .Secondary, .Sm, pal, fonts, .CyclePasteDelay)
-                vb_button(mut v, "ho-rdel", "Restore after: ${m.cfg.clipboard_restore_ms}ms", .Secondary, .Sm, pal, fonts, .CycleClipboardRestoreMs)
-                vb_button(mut v, "ho-max", "Max: ${m.cfg.max_duration_secs}s", .Secondary, .Sm, pal, fonts, .CycleMaxDuration)
-            }
-        }
-        if is_ptt && voxblu.hotkey.combo_has_modifiers(combo) {
-            v.text("ho-modtip", "Tip: ${combo} uses modifiers — VoxBlu waits 220 ms+ and releases Alt/Super before pasting so Ctrl+V stays clean.", v.style(ui.Style { font: ui.Font.aligned(11.1, fonts.ui_med, .Left), color: .Some(pal.ok) }))
-        }
-    }
-
-    // 3. Personalized Hotkey Builder (Toggle / PTT / Hands-Free / Always-On + 4 Shortcut Slots)
+    // 2. Shortcut Key (right underneath Input Mode, just like Discord!)
     v.col("hk-pick", ui.Box { w: .Fill, gap: 12.0, style: cst }) { mut v =>
-        let trig_sub = match m.cfg.trigger_mode {
-            .Toggle => "Tap once to listen, tap again to finish"
-            .PushToTalk => "Hold while speaking, release to finish"
-            .HandsFree => "Tap once to start — auto-stops after silence"
-            .AlwaysOn => "Stays listening continuously across pauses (commits each sentence & keeps going)"
-        }
-        if narrow {
-            v.col("hkp-mode-n", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
-                v.col("hkm-t", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                    v.text("hkm-h", "Trigger mode", h_st)
-                    v.text("hkm-s", trig_sub, m_st)
-                }
-                vb_segments(mut v, "hkm-seg", ["Tap", "Hold", "Auto", "Always"], trig_ix, std.num.min(350.0, inner_w), pal, fonts) { ix => .SelectTriggerMode(ix) }
-            }
-        } else {
-            v.row("hkp-mode", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
-                v.col("hkm-t", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                    v.text("hkm-h", "Trigger mode", h_st)
-                    v.text("hkm-s", trig_sub, m_st)
-                }
-                vb_segments(mut v, "hkm-seg", ["Toggle", "Hold (PTT)", "Auto", "Always-On"], trig_ix, std.num.min(368.0, inner_w * 0.62), pal, fonts) { ix => .SelectTriggerMode(ix) }
-            }
-        }
-        divider(mut v, "hk-d1", pal)
         if narrow {
             v.col("hk-slot-n", ui.Box { w: .Fill, gap: 7.0 }) { mut v =>
-                v.text("hks-l", "Edit shortcut", row_h)
+                v.text("hks-l", "Shortcut Key", h_st)
                 vb_segments(mut v, "hks-seg", ["Toggle", "PTT", "Cancel", "Paste Last"], m.hotkey_slot, std.num.min(372.0, inner_w), pal, fonts) { ix => .SelectHotkeySlot(ix) }
             }
         } else {
             v.row("hk-slot-r", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
-                v.text("hks-l", "Edit shortcut", row_h)
+                v.text("hks-l", "Shortcut Key", h_st)
                 v.spacer("hks-sp", .Fill, .Fixed { pt: 1.0 })
                 vb_segments(mut v, "hks-seg", ["Toggle", "PTT", "Cancel", "Paste Last"], m.hotkey_slot, std.num.min(372.0, inner_w * 0.72), pal, fonts) { ix => .SelectHotkeySlot(ix) }
             }
@@ -2225,6 +2038,72 @@ priv fn draw_hotkey(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, 
         }
     }
 
+    // 3. How Words Appear (plain-English radio cards, no jargon!)
+    v.col("hk-live", ui.Box { w: .Fill, gap: 10.0, style: cst }) { mut v =>
+        v.col("hl-hd", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+            v.text("hl-h", "How words appear", h_st)
+            v.text("hl-s", "Choose whether words type at your cursor while speaking or paste when you stop.", m_st)
+        }
+        radio_option_card(
+            mut v, "lt-stream",
+            "Live word-by-word",
+            "Writes and refines words right at your cursor as you speak.",
+            m.cfg.live_typing is .LiveStream, pal, fonts, .SelectLiveTyping(2u64),
+        )
+        radio_option_card(
+            mut v, "lt-words",
+            "Live stabilized",
+            "Writes confirmed words at your cursor (~0.5s delay, fewer edits).",
+            m.cfg.live_typing is .LiveWords, pal, fonts, .SelectLiveTyping(1u64),
+        )
+        radio_option_card(
+            mut v, "lt-stop",
+            "Paste when finished",
+            "Shows live words in the overlay, then pastes cleanly once you stop.",
+            m.cfg.live_typing is .OnStop, pal, fonts, .SelectLiveTyping(0u64),
+        )
+        radio_option_card(
+            mut v, "lt-cap",
+            "Overlay only",
+            "Shows live captions on screen without typing or pasting into other apps.",
+            m.cfg.live_typing is .CaptionOnly, pal, fonts, .SelectLiveTyping(3u64),
+        )
+        if !is_mac && m.session_kind.starts_with("wayland") && !m.has_wtype && !m.has_ydotool && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
+            v.text("hl-warn", "Install wtype (or ydotool) so words type directly into other apps.", v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.ui_med, .Left), color: .Some(pal.warn) }))
+        }
+        if !is_mac && m.session_kind.starts_with("wayland") && (m.last_paste_status.starts_with("Live HUD") || (is_ptt && voxblu.hotkey.combo_has_modifiers(m.cfg.ptt_hotkey))) && (m.cfg.live_typing is .LiveWords || m.cfg.live_typing is .LiveStream) {
+            v.text("hl-ptt-warn", "Note: holding ${m.cfg.ptt_hotkey} blocks live letters on Wayland, so VoxBlu pastes cleanly on release. Pick Toggle or Always On above for real-time typing at your cursor.", v.style(ui.Style { font: ui.Font.aligned(11.0, fonts.ui_med, .Left), color: .Some(pal.warn) }))
+        }
+        divider(mut v, "ho-dv", pal)
+        v.text("ho-h", "Paste options", row_h)
+        let om_ix: u64 = match m.cfg.output_mode {
+            .SmartPaste => 0u64, .CtrlShiftV => 1u64, .TerminalPaste => 2u64, .DirectType => 3u64, .CopyOnly => 4u64
+        }
+        vb_segments(mut v, "ho-seg", ["Smart", "Ctrl+Sh+V", "Shift+Ins", "Type", "Copy"], om_ix, std.num.min(520.0, inner_w), pal, fonts) { ix => .SelectOutputMode(ix) }
+        if narrow {
+            v.col("ho-opts-n", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+                vb_switch(mut v, "ho-rest", "Restore clipboard", m.cfg.restore_clipboard, pal, fonts, .ToggleRestoreClipboard)
+                vb_switch(mut v, "ho-ent", "Auto-Enter (send)", m.cfg.auto_enter, pal, fonts, .ToggleAutoEnter)
+                vb_switch(mut v, "ho-sp", "Trailing space", m.cfg.trailing_space, pal, fonts, .ToggleTrailingSpace)
+            }
+            v.row("ho-o2r1", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                vb_button(mut v, "ho-del", "Delay: ${m.cfg.paste_delay_ms}ms", .Secondary, .Sm, pal, fonts, .CyclePasteDelay)
+                vb_button(mut v, "ho-max", "Max: ${m.cfg.max_duration_secs}s", .Secondary, .Sm, pal, fonts, .CycleMaxDuration)
+            }
+        } else {
+            v.row("ho-opts", ui.Box { w: .Fill, gap: 14.0, align: .Center }) { mut v =>
+                vb_switch(mut v, "ho-rest", "Restore clipboard", m.cfg.restore_clipboard, pal, fonts, .ToggleRestoreClipboard)
+                vb_switch(mut v, "ho-ent", "Auto-Enter", m.cfg.auto_enter, pal, fonts, .ToggleAutoEnter)
+                vb_switch(mut v, "ho-sp", "Trailing space", m.cfg.trailing_space, pal, fonts, .ToggleTrailingSpace)
+            }
+            v.row("ho-opts2", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                vb_button(mut v, "ho-del", "Paste delay: ${m.cfg.paste_delay_ms}ms", .Secondary, .Sm, pal, fonts, .CyclePasteDelay)
+                vb_button(mut v, "ho-rdel", "Restore after: ${m.cfg.clipboard_restore_ms}ms", .Secondary, .Sm, pal, fonts, .CycleClipboardRestoreMs)
+                vb_button(mut v, "ho-max", "Max: ${m.cfg.max_duration_secs}s", .Secondary, .Sm, pal, fonts, .CycleMaxDuration)
+            }
+        }
+    }
+
     // 4. Test Area
     let test_border = if rec { pal.accent.with_alpha(0.55) } else if m.cfg.hotkey_tested { pal.ok.with_alpha(0.35) } else { pal.border }
     let test_st = v.style(ui.Style {
@@ -2292,8 +2171,8 @@ priv fn draw_hotkey(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, 
     v.col("hk-bind", ui.Box { w: .Fill, gap: 11.0, style: cst }) { mut v =>
         v.row("hkb-top", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
             v.col("hkb-info", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                v.text("hkb-hh", "Bind globally (voxblu-ctl)", h_st)
-                v.text("hkb-ss", "Paste into your desktop shortcut config so keys work in any app", m_st)
+                v.text("hkb-hh", "Desktop global shortcut", h_st)
+                v.text("hkb-ss", "One bind works for every mode — VoxBlu handles Push to Talk, Toggle, and Always On automatically.", m_st)
             }
             vb_button(mut v, "hkb-ref", "Refresh", .Ghost, .Sm, pal, fonts, .RefreshEnv)
         }
@@ -2313,7 +2192,7 @@ priv fn draw_hotkey(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, 
             }
             extra_snips.push(cs)
         } else if m.snippet_tab == 3u64 {
-            extra_snips.push("Pause: voxblu-ctl pause   |   HUD: voxblu-ctl hud-toggle   |   Studio: voxblu-ctl profile-studio")
+            extra_snips.push("Pause: voxblu-ctl pause   |   Overlay: voxblu-ctl hud-toggle")
             extra_snips.push("Cancel: voxblu-ctl cancel |   Re-paste: voxblu-ctl paste-last")
         }
         if !m.cfg.paste_last_hotkey.is_empty() && m.snippet_tab != 3u64 {
@@ -2380,15 +2259,15 @@ priv fn draw_overlay_tab(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.M
     }
     let h_ov = v.style(ui.Style { font: ui.Font.aligned(14.0, fonts.ui_semi, .Left), color: .Some(pal.text) })
 
-    // Prominent Always-On / Visibility & Video Mode Card
+    // When to show the floating voice bar (distinct from Input Mode "Always On")
     v.col("ov-vis", ui.Box { w: .Fill, gap: 12.0, style: cst }) { mut v =>
         v.row("ovv-top", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
             v.col("ovv-tx", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                v.text("ovv-h", "HUD visibility", h_ov)
+                v.text("ovv-h", "When to show", h_ov)
                 let vis_desc = match hud_vis_ix {
-                    1u64 => "Always On: keeps Blu and live captions pinned on screen even when idle — ideal for demos & video."
-                    2u64 => "Hidden: disables the floating overlay while keeping dictation & hotkeys active."
-                    _ => "On Speak: appears smoothly when you dictate, polish, or preview."
+                    1u64 => "Always visible: keeps the floating voice bar on screen even when idle."
+                    2u64 => "Hidden: turns off the floating bar while keeping dictation & shortcuts active."
+                    _ => "While speaking: appears when listening, polishing, or previewing."
                 }
                 v.text("ovv-s", vis_desc, m_st)
             }
@@ -2396,7 +2275,7 @@ priv fn draw_overlay_tab(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.M
                 vb_button(mut v, "ovv-pv", "Preview (4s)", .Secondary, .Sm, pal, fonts, .PreviewOverlay)
             }
         }
-        vb_segments(mut v, "ovv-seg", ["On Speak", "Always On", "Hidden"], hud_vis_ix, std.num.min(312.0, inner_w), pal, fonts) { ix => .SelectHudVisibility(ix) }
+        vb_segments(mut v, "ovv-seg", ["While speaking", "Always visible", "Hidden"], hud_vis_ix, std.num.min(352.0, inner_w), pal, fonts) { ix => .SelectHudVisibility(ix) }
     }
 
     let presets: [voxblu.config.OverlayPreset; 5] = [
@@ -2550,7 +2429,12 @@ priv fn draw_overlay_tab(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.M
     }
 }
 
-// ---- 6. DICTIONARY & TEXT FORMATTING ----
+priv fn draw_text_tab(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, pal: voxblu.ui.Palette, cw: f32) {
+    draw_dict(m, mut v, pal, cw)
+    draw_post_process(m, mut v, pal, cw)
+}
+
+// ---- 6. TEXT FORMATTING & DICTIONARY ----
 
 priv fn draw_dict(m: voxblu.ui.DashboardModel, mut v: ui.View<voxblu.ui.Msg>, pal: voxblu.ui.Palette, cw: f32) {
     let fonts = m.fonts

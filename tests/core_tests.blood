@@ -216,40 +216,15 @@ test "trigger state machine handles toggle, start, stop, and polishing guards" {
     assert voxblu.state.state_label(.Paused) == "Paused"
 }
 
-test "experience profiles apply and detect cleanly" {
-    let c = voxblu.config.Config.default_config()
-    voxblu.config.apply_profile(mut c, .Precision)
-    assert voxblu.config.detect_profile(c) == .Some(.Precision)
-    assert c.trigger_mode == .PushToTalk
-    assert c.live_typing == .OnStop
-    assert !c.overlay_always_on
-
-    voxblu.config.apply_profile(mut c, .LiveFlow)
-    assert voxblu.config.detect_profile(c) == .Some(.LiveFlow)
-    assert c.trigger_mode == .Toggle
-    assert c.live_typing == .LiveStream
-    assert c.overlay_always_on
-
-    voxblu.config.apply_profile(mut c, .HandsFree)
-    assert voxblu.config.detect_profile(c) == .Some(.HandsFree)
-    assert c.trigger_mode == .HandsFree
-    assert c.live_typing == .LiveWords
-    assert c.auto_stop_secs == 3u32
-
-    c.overlay_preset = .PulseOrb
-    voxblu.config.apply_profile(mut c, .Studio)
-    assert voxblu.config.detect_profile(c) == .Some(.Studio)
-    assert c.trigger_mode == .AlwaysOn
-    assert c.live_typing == .LiveStream
-    assert c.overlay_always_on
-    assert c.overlay_size == .Studio
-    assert c.overlay_preset == .FlowingStrands
-    assert c.show_live_caption
-    assert c.overlay_show_timer
-
-    // Custom combo (e.g. Hidden HUD) returns None
-    c.overlay_position = .Hidden
-    assert voxblu.config.detect_profile(c) is .None
+test "input mode and live typing labels match Discord-style names" {
+    assert voxblu.config.trigger_short_label(.AlwaysOn) == "Always On"
+    assert voxblu.config.trigger_short_label(.HandsFree) == "Always On"
+    assert voxblu.config.trigger_short_label(.PushToTalk) == "Push to Talk"
+    assert voxblu.config.trigger_short_label(.Toggle) == "Toggle"
+    assert voxblu.config.live_typing_label(.OnStop) == "Paste when finished"
+    assert voxblu.config.live_typing_label(.LiveWords) == "Live stabilized"
+    assert voxblu.config.live_typing_label(.LiveStream) == "Live word-by-word"
+    assert voxblu.config.live_typing_label(.CaptionOnly) == "Overlay only"
 }
 
 test "live caption rolling tail, two-line wrap, timer, word count, and markdown export" {

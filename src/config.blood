@@ -32,14 +32,6 @@ pub enum OverlaySize {
 }
 
 @derive(Copy, Eq, Show)
-pub enum ExperienceProfile {
-    Precision
-    LiveFlow
-    HandsFree
-    Studio
-}
-
-@derive(Copy, Eq, Show)
 pub enum AccentTheme {
     ElectricBlue
     CyanPulse
@@ -314,10 +306,10 @@ pub fn trigger_id(t: voxblu.config.TriggerMode) -> str {
 
 pub fn trigger_short_label(t: voxblu.config.TriggerMode) -> str {
     match t {
-        .Toggle => "Tap"
-        .PushToTalk => "Hold"
-        .HandsFree => "Auto"
-        .AlwaysOn => "Always"
+        .Toggle => "Toggle"
+        .PushToTalk => "Push to Talk"
+        .HandsFree => "Always On"
+        .AlwaysOn => "Always On"
     }
 }
 
@@ -341,10 +333,10 @@ pub fn live_typing_id(m: voxblu.config.LiveTypingMode) -> str {
 
 pub fn live_typing_label(m: voxblu.config.LiveTypingMode) -> str {
     match m {
-        .OnStop => "On Stop"
-        .LiveWords => "Live Words"
-        .LiveStream => "Live Stream"
-        .CaptionOnly => "HUD Only"
+        .OnStop => "Paste when finished"
+        .LiveWords => "Live stabilized"
+        .LiveStream => "Live word-by-word"
+        .CaptionOnly => "Overlay only"
     }
 }
 
@@ -355,79 +347,6 @@ pub fn parse_live_typing(s: str) -> voxblu.config.LiveTypingMode {
         "caption-only" => .CaptionOnly
         _ => .OnStop
     }
-}
-
-pub fn profile_label(p: voxblu.config.ExperienceProfile) -> str {
-    match p {
-        .Precision => "Precision"
-        .LiveFlow => "Live Flow"
-        .HandsFree => "Hands-Free"
-        .Studio => "Studio"
-    }
-}
-
-/// Applies one of VoxBlu's 1-click experience presets while preserving user devices, model, hotkeys, and theme.
-pub fn apply_profile(mut c: voxblu.config.Config, p: voxblu.config.ExperienceProfile) {
-    match p {
-        .Precision => {
-            c.trigger_mode = .PushToTalk
-            c.live_typing = .OnStop
-            c.overlay_always_on = false
-            if c.overlay_position is .Hidden { c.overlay_position = .BottomCenter }
-            c.overlay_size = .Standard
-            c.show_live_caption = true
-            c.beam_width = 4u32
-        }
-        .LiveFlow => {
-            c.trigger_mode = .Toggle
-            c.live_typing = .LiveStream
-            c.overlay_always_on = true
-            if c.overlay_position is .Hidden { c.overlay_position = .BottomCenter }
-            c.overlay_size = .Standard
-            c.show_live_caption = true
-            c.overlay_show_timer = true
-        }
-        .HandsFree => {
-            c.trigger_mode = .HandsFree
-            c.live_typing = .LiveWords
-            c.overlay_always_on = false
-            if c.overlay_position is .Hidden { c.overlay_position = .BottomCenter }
-            c.overlay_size = .Standard
-            c.show_live_caption = true
-            if c.auto_stop_secs == 0u32 { c.auto_stop_secs = 3u32 }
-        }
-        .Studio => {
-            c.trigger_mode = .AlwaysOn
-            c.live_typing = .LiveStream
-            c.overlay_always_on = true
-            if c.overlay_position is .Hidden { c.overlay_position = .BottomCenter }
-            if c.overlay_preset is .PulseOrb || c.overlay_preset is .RadialHud {
-                c.overlay_preset = .FlowingStrands
-            }
-            c.overlay_size = .Studio
-            c.show_live_caption = true
-            c.overlay_show_timer = true
-            c.mute_while_recording = false
-        }
-    }
-}
-
-/// Returns the matching experience profile when core mode fields line up, or `.None` for Custom.
-pub fn detect_profile(c: voxblu.config.Config) -> Option<voxblu.config.ExperienceProfile> {
-    if c.overlay_position is .Hidden { return .None }
-    if c.trigger_mode is .PushToTalk && c.live_typing is .OnStop && !c.overlay_always_on && c.beam_width == 4u32 {
-        return .Some(.Precision)
-    }
-    if c.trigger_mode is .Toggle && c.live_typing is .LiveStream && c.overlay_always_on && !(c.overlay_size is .Studio) {
-        return .Some(.LiveFlow)
-    }
-    if c.trigger_mode is .HandsFree && c.live_typing is .LiveWords && !c.overlay_always_on {
-        return .Some(.HandsFree)
-    }
-    if c.trigger_mode is .AlwaysOn && c.live_typing is .LiveStream && c.overlay_always_on && c.overlay_size is .Studio && c.show_live_caption {
-        return .Some(.Studio)
-    }
-    .None
 }
 
 pub fn chime_style_int(style: str) -> i32 {

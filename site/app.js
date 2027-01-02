@@ -44,7 +44,7 @@
   let accent = "blue";
   let hudVis = "always-on";
   let studioSize = false;
-  let profile = "live-flow";
+  let inputMode = "always-on";
   let phase = 0;
   let lastTs = performance.now();
 
@@ -385,11 +385,12 @@
     drawBlu(brandCtx, brandCanvas.width, brandCanvas.height, 0.08, "idle", bc1, bc2, bon);
     drawBlu(bluCtx, bluCanvas.width, bluCanvas.height, e, paused ? "polishing" : state, c1, c2, onAccent);
 
-    const visLabel = hudVis === "always-on" ? "Always On" : "On Speak";
+    const visLabel = hudVis === "always-on" ? "Always visible" : "While speaking";
     if (hudBadge) hudBadge.textContent = paused ? "Paused" : state === "pasted" ? "Pasted" : visLabel;
     const secs = Math.floor(phase) % 59;
     const words = Math.min(STREAM_WORDS.length, (Math.floor(phase * 2.4) % (STREAM_WORDS.length + 3)) + 1);
-    if (hudTimer) hudTimer.textContent = state === "listening" ? `0:${String(secs).padStart(2, "0")} · ${words}w` : profile;
+    const modeLabel = inputMode === "push-to-talk" ? "Push to Talk" : inputMode === "toggle" ? "Toggle" : "Always On";
+    if (hudTimer) hudTimer.textContent = state === "listening" ? `0:${String(secs).padStart(2, "0")} · ${words}w` : modeLabel;
 
     if (state === "listening") {
       caption.textContent = liveRollingCaption(phase);
@@ -448,20 +449,11 @@
     });
   }
 
-  document.querySelectorAll("[data-profile]").forEach((btn) => {
+  document.querySelectorAll("[data-mode]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-profile]").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll("[data-mode]").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
-      profile = btn.dataset.profile;
-      const alwaysOn = profile === "live-flow" || profile === "studio";
-      hudVis = alwaysOn ? "always-on" : "on-speak";
-      document.querySelectorAll("[data-vis]").forEach((b) => b.classList.toggle("active", b.dataset.vis === hudVis));
-      studioSize = profile === "studio";
-      if (studioBtn) studioBtn.classList.toggle("active", studioSize);
-      if (studioSize && (preset === "orb" || preset === "radial")) {
-        preset = "strands";
-        document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("active", b.dataset.preset === "strands"));
-      }
+      inputMode = btn.dataset.mode;
       state = "listening";
       document.querySelectorAll("[data-state]").forEach((b) => b.classList.toggle("active", b.dataset.state === "listening"));
       resizeOverlayCanvas();

@@ -38,30 +38,30 @@
   <text x="65" y="36" fill="#F5F2EB" font-family="Fraunces, Georgia, serif" font-size="18" font-weight="600">VoxBlu</text>
   <text x="65" y="51" fill="#88838C" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10.5">Offline voice studio</text>
 
-  <!-- SETUP group -->
-  <text x="24" y="92" fill="#88838C" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10" font-weight="600" letter-spacing="0.08em">SETUP</text>
+  <!-- VOICE group -->
+  <text x="24" y="92" fill="#88838C" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10" font-weight="600" letter-spacing="0.08em">VOICE</text>
   <rect x="13" y="102" width="202" height="34" rx="10" fill="#FFF8EE" fill-opacity="0.10" stroke="#FFF8EE" stroke-opacity="0.14"/>
   <rect x="21" y="112" width="2.8" height="14" rx="1.4" fill="#3B9EFF"/>
-  <text x="48" y="123" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5" font-weight="600">Start</text>
+  <text x="48" y="123" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5" font-weight="600">Home</text>
   <circle cx="201" cy="119" r="3" fill="#4CD4A0"/>
 
-  <text x="48" y="157" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5">Models</text>
-  <circle cx="201" cy="153" r="3" fill="#4CD4A0"/>
+  <text x="48" y="157" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5">Input Mode</text>
+  <circle cx="201" cy="153" r="3" fill="#3B9EFF"/>
   <text x="48" y="191" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5">Audio</text>
-  <text x="48" y="225" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5">Hotkey</text>
-  <circle cx="201" cy="221" r="3" fill="#3B9EFF"/>
+  <text x="48" y="225" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5">Overlay</text>
 
-  <text x="24" y="264" fill="#88838C" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10" font-weight="600" letter-spacing="0.08em">STUDIO</text>
-  <text x="48" y="294" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5">Overlay</text>
-  <text x="48" y="328" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5">Dictionary</text>
-  <text x="48" y="362" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5">Post-Process</text>
-  <text x="48" y="396" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5">History</text>
-  <text x="48" y="430" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5">Settings</text>
+  <!-- APP group -->
+  <text x="24" y="264" fill="#88838C" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10" font-weight="600" letter-spacing="0.08em">APP</text>
+  <text x="48" y="294" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5">Models</text>
+  <circle cx="201" cy="290" r="3" fill="#4CD4A0"/>
+  <text x="48" y="328" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5">Text &amp; Rules</text>
+  <text x="48" y="362" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5">History</text>
+  <text x="48" y="396" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5">Settings</text>
 
   <!-- Sidebar Keycap Footer -->
   <rect x="13" y="556" width="202" height="58" rx="12" fill="#1B1C22" stroke="#FFF8EE" stroke-opacity="0.08"/>
   <text x="24" y="576" fill="#88838C" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10.5">Active key</text>
-  <text x="204" y="576" text-anchor="end" fill="#3B9EFF" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10" font-weight="600">Hold</text>
+  <text x="204" y="576" text-anchor="end" fill="#3B9EFF" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10" font-weight="600">Always On</text>
   <rect x="24" y="584" width="34" height="22" rx="6" fill="#272A33" stroke="#FFF8EE" stroke-opacity="0.16"/>
   <text x="41" y="599" text-anchor="middle" fill="#F5F2EB" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11">F9</text>
   <text x="19" y="638" fill="#88838C" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5">v1.0 · Local only</text>
@@ -69,8 +69,8 @@
   <text x="201" y="638" text-anchor="middle" fill="#A8A4AB" font-size="11">☾</text>
 
   <!-- Header -->
-  <text x="256" y="34" fill="#F5F2EB" font-family="Fraunces, Georgia, serif" font-size="21" font-weight="600">Start</text>
-  <text x="256" y="52" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12">Set up quickly and dictate straight into any window</text>
+  <text x="256" y="34" fill="#F5F2EB" font-family="Fraunces, Georgia, serif" font-size="21" font-weight="600">Home</text>
+  <text x="256" y="52" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12">Speak naturally and watch words appear live</text>
   <rect x="818" y="21" width="84" height="28" rx="14" fill="#FFF8EE" fill-opacity="0.06" stroke="#FFF8EE" stroke-opacity="0.10"/>
   <circle cx="834" cy="35" r="3.5" fill="#4CD4A0"/>
   <text x="844" y="39" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.5" font-weight="600">Ready</text>
@@ -91,7 +91,7 @@
     <path d="M-4.5 4 Q0 8 4.5 4" fill="none" stroke="#0B121C" stroke-width="1.8" stroke-linecap="round"/>
   </g>
   <text x="346" y="128" fill="#F5F2EB" font-family="Fraunces, Georgia, serif" font-size="18" font-weight="600">Listening live — 0:08</text>
-  <text x="346" y="147" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.8">en-es-it-pt · Always F9 · Live Stream · HUD Always On</text>
+  <text x="346" y="147" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.8">en-es-it-pt · Always On · Live word-by-word · F9</text>
   <rect x="898" y="114" width="74" height="26" rx="13" fill="#3B9EFF" fill-opacity="0.16" stroke="#3B9EFF" stroke-opacity="0.35"/>
   <text x="935" y="131" text-anchor="middle" fill="#88DAFF" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.8" font-weight="600">12 words</text>
 
@@ -112,27 +112,30 @@
   <rect x="411" y="280" width="76" height="32" rx="9" fill="#23252D" stroke="#FFF8EE" stroke-opacity="0.16"/>
   <text x="449" y="300" text-anchor="middle" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12" font-weight="600">Pause</text>
   <text x="518" y="300" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12" font-weight="600">Cancel</text>
-  <rect x="836" y="285" width="38" height="22" rx="11" fill="#3B9EFF"/>
-  <circle cx="863" cy="296" r="8" fill="#0B121C"/>
-  <text x="882" y="300" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.5" font-weight="600">Always-On HUD</text>
+  <rect x="828" y="280" width="144" height="32" rx="9" fill="#23252D" stroke="#FFF8EE" stroke-opacity="0.16"/>
+  <text x="900" y="300" text-anchor="middle" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.8" font-weight="600">Input Mode &amp; Key</text>
 
-  <!-- Experience Profiles Card -->
+  <!-- Discord-style Input Mode Preview Card -->
   <rect x="256" y="338" width="738" height="106" rx="16" fill="#1B1C22" stroke="#FFF8EE" stroke-opacity="0.09"/>
-  <text x="276" y="362" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="13.5" font-weight="600">Experience &amp; live controls</text>
-  <rect x="910" y="346" width="66" height="22" rx="11" fill="#3B9EFF" fill-opacity="0.15"/>
-  <text x="943" y="361" text-anchor="middle" fill="#88DAFF" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10.5" font-weight="600">Studio</text>
+  <text x="276" y="362" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="13.5" font-weight="600">Input Mode — Discord-style clarity, zero presets</text>
+  <rect x="902" y="346" width="74" height="22" rx="11" fill="#3B9EFF" fill-opacity="0.15"/>
+  <text x="939" y="361" text-anchor="middle" fill="#88DAFF" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10.5" font-weight="600">3 choices</text>
 
-  <text x="276" y="391" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.2">Preset</text>
-  <rect x="330" y="374" width="84" height="26" rx="8" fill="#23252D" stroke="#FFF8EE" stroke-opacity="0.12"/>
-  <text x="372" y="391" text-anchor="middle" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11">Precision</text>
-  <rect x="422" y="374" width="84" height="26" rx="8" fill="#23252D" stroke="#FFF8EE" stroke-opacity="0.12"/>
-  <text x="464" y="391" text-anchor="middle" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11">Live Flow</text>
-  <rect x="514" y="374" width="90" height="26" rx="8" fill="#23252D" stroke="#FFF8EE" stroke-opacity="0.12"/>
-  <text x="559" y="391" text-anchor="middle" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11">Hands-Free</text>
-  <rect x="612" y="374" width="110" height="26" rx="8" fill="url(#btnGrad)"/>
-  <text x="667" y="391" text-anchor="middle" fill="#0B121C" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11" font-weight="600">Studio / Video</text>
+  <rect x="276" y="376" width="224" height="54" rx="11" fill="#1E2836" stroke="#3B9EFF" stroke-opacity="0.75" stroke-width="1.3"/>
+  <circle cx="298" cy="403" r="8" fill="none" stroke="#3B9EFF" stroke-width="1.6"/>
+  <circle cx="298" cy="403" r="4" fill="#3B9EFF"/>
+  <text x="316" y="399" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12" font-weight="600">Always On</text>
+  <text x="316" y="416" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10.2">Listens &amp; commits on pause</text>
 
-  <text x="276" y="427" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11">Trigger: Tap | Hold (PTT) | Hands-Free | Always-On   ·   Writing: On Stop | Live Words | Live Stream | HUD Only   ·   HUD: On Speak | Always On | Hidden</text>
+  <rect x="513" y="376" width="224" height="54" rx="11" fill="#16171C" stroke="#FFF8EE" stroke-opacity="0.12"/>
+  <circle cx="535" cy="403" r="8" fill="none" stroke="#88838C" stroke-width="1.6"/>
+  <text x="553" y="399" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12" font-weight="600">Push to Talk</text>
+  <text x="553" y="416" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10.2">Hold key, release to finish</text>
+
+  <rect x="750" y="376" width="224" height="54" rx="11" fill="#16171C" stroke="#FFF8EE" stroke-opacity="0.12"/>
+  <circle cx="772" cy="403" r="8" fill="none" stroke="#88838C" stroke-width="1.6"/>
+  <text x="790" y="399" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12" font-weight="600">Toggle</text>
+  <text x="790" y="416" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10.2">Tap once to start / stop</text>
 
   <!-- Quick Setup Checklist -->
   <g transform="translate(256, 458)">

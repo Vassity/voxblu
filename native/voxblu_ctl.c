@@ -60,10 +60,7 @@ int main(int argc, char **argv) {
                   strcmp(cmd, "live-words") == 0 ||
                   strcmp(cmd, "live-stream") == 0 ||
                   strcmp(cmd, "live-caption") == 0 ||
-                  strcmp(cmd, "profile-precision") == 0 ||
-                  strcmp(cmd, "profile-live-flow") == 0 ||
-                  strcmp(cmd, "profile-hands-free") == 0 ||
-                  strcmp(cmd, "profile-studio") == 0 ||
+                  strcmp(cmd, "force-stop") == 0 ||
                   strcmp(cmd, "status") == 0 ||
                   strcmp(cmd, "show") == 0 ||
                   strcmp(cmd, "quit") == 0);

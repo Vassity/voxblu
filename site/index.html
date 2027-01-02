@@ -65,12 +65,11 @@
         </div>
 
         <div class="controls">
-          <div class="ctrl-group" role="group" aria-label="Experience Profile">
-            <span class="ctrl-lbl">Experience</span>
-            <button class="chip sm" data-profile="precision" type="button">Precision</button>
-            <button class="chip sm active" data-profile="live-flow" type="button">Live Flow</button>
-            <button class="chip sm" data-profile="hands-free" type="button">Hands-Free</button>
-            <button class="chip sm" data-profile="studio" type="button">Studio (Video)</button>
+          <div class="ctrl-group" role="group" aria-label="Input Mode">
+            <span class="ctrl-lbl">Input Mode</span>
+            <button class="chip sm active" data-mode="always-on" type="button">Always On</button>
+            <button class="chip sm" data-mode="push-to-talk" type="button">Push to Talk</button>
+            <button class="chip sm" data-mode="toggle" type="button">Toggle</button>
           </div>
           <div class="ctrl-group" role="group" aria-label="Overlay Preset">
             <span class="ctrl-lbl">Preset</span>
@@ -88,10 +87,10 @@
               <button class="chip sm" data-state="polishing" type="button">Polishing</button>
               <button class="chip sm" data-state="pasted" type="button">Pasted</button>
             </div>
-            <div class="ctrl-group" role="group" aria-label="HUD Visibility">
-              <span class="ctrl-lbl">HUD</span>
-              <button class="chip sm" data-vis="on-speak" type="button">On Speak</button>
-              <button class="chip sm active" data-vis="always-on" type="button">Always On</button>
+            <div class="ctrl-group" role="group" aria-label="When to show overlay">
+              <span class="ctrl-lbl">Overlay</span>
+              <button class="chip sm" data-vis="on-speak" type="button">While speaking</button>
+              <button class="chip sm active" data-vis="always-on" type="button">Always visible</button>
               <button class="chip sm" data-size="studio" id="studioSizeBtn" type="button">Studio 2-Line</button>
             </div>
             <div class="ctrl-group swatches" role="group" aria-label="Accent Palette">
@@ -115,12 +114,12 @@
       </div>
       <div class="grid">
         <article class="card">
-          <h3>Always-On Studio HUD &amp; Live Feed</h3>
-          <p>Pin the floating voice visual <strong>Always On</strong> even while idle, or pick <strong>Studio</strong> size for a wide 2-line rolling caption bar with timer &amp; word count — plus a real-time transcript feed right inside the Start screen for videos and demos.</p>
+          <h3>Always-Visible Overlay &amp; Live Feed</h3>
+          <p>Keep the floating voice bar <strong>Always visible</strong> even while idle, or pick <strong>Studio</strong> size for a wide 2-line rolling caption bar with timer &amp; word count — plus a real-time transcript feed right on the Home screen.</p>
         </article>
         <article class="card">
-          <h3>4 Modes &amp; 1-Click Experiences</h3>
-          <p>Switch instantly between <strong>Precision</strong>, <strong>Live Flow</strong>, <strong>Hands-Free</strong>, and <strong>Studio / Video</strong>. Mix <code>Toggle</code>, <code>Hold (PTT)</code>, <code>Hands-Free</code>, or continuous <code>Always-On</code> with <code>On Stop</code>, <code>Live Words</code>, <code>Live Stream</code>, or <code>HUD Only</code>.</p>
+          <h3>Discord-Style Input Mode</h3>
+          <p>No confusing presets — just pick <strong>Always On</strong>, <strong>Push to Talk</strong>, or <strong>Toggle</strong> right above your shortcut key, then choose <code>Live word-by-word</code>, <code>Live stabilized</code>, <code>Paste when finished</code>, or <code>Overlay only</code>.</p>
         </article>
         <article class="card">
           <h3>Mic &amp; Speaker Selection</h3>
@@ -169,19 +168,19 @@
           </ul>
         </div>
         <div class="cfg-col">
-          <h4>Hotkeys, Modes &amp; Output</h4>
+          <h4>Input Mode &amp; Output</h4>
           <ul>
-            <li>1-click presets: <code>Precision</code>, <code>Live Flow</code>, <code>Hands-Free</code>, <code>Studio</code></li>
-            <li>Trigger modes: <code>Toggle</code>, <code>Hold</code>, <code>Auto</code> &amp; <code>Always-On</code></li>
-            <li>Writing: <code>On Stop</code>, <code>Live Words</code>, <code>Live Stream</code> &amp; <code>HUD Only</code></li>
-            <li>Pause/Resume, 4 shortcut slots &amp; <code>voxblu-ctl</code> remote IPC</li>
+            <li>Input Mode: <code>Always On</code>, <code>Push to Talk</code>, or <code>Toggle</code></li>
+            <li>Optional <em>Stop after 1 sentence</em> + silence timer</li>
+            <li>Writing: <code>Live word-by-word</code>, <code>Live stabilized</code>, <code>Paste when finished</code>, or <code>Overlay only</code></li>
+            <li>4 shortcut slots &amp; smart <code>voxblu-ctl</code> remote IPC</li>
             <li><code>Smart</code>, <code>Ctrl+Sh+V</code>, <code>Shift+Ins</code>, <code>Type</code>, or <code>Copy</code></li>
           </ul>
         </div>
         <div class="cfg-col">
-          <h4>Models, HUD &amp; Data</h4>
+          <h4>Models, Overlay &amp; Data</h4>
           <ul>
-            <li>HUD visibility: <code>On Speak</code>, <code>Always On</code> &amp; <code>Hidden</code></li>
+            <li>When to show: <code>While speaking</code>, <code>Always visible</code> &amp; <code>Hidden</code></li>
             <li>4 sizes incl. <strong>Studio 2-line captions</strong>, opacity <code>60–100%</code></li>
             <li>Language selector for TinyASR &amp; Pro ONNX engines</li>
             <li>Auto-capitalize, filler removal, boost &amp; replace rules</li>
@@ -319,11 +318,11 @@ blood build voxblu.main -o build/voxblu.exe</code></pre>
               <span>Live remote control (voxblu-ctl)</span>
               <button class="copy-btn" type="button" data-copy="voxblu-ctl pause
 voxblu-ctl hud-toggle
-voxblu-ctl profile-studio">Copy</button>
+voxblu-ctl mode-always-on">Copy</button>
             </div>
             <pre><code>voxblu-ctl pause           # pause / resume
-voxblu-ctl hud-toggle      # pin Always-On HUD
-voxblu-ctl profile-studio  # 2-line video mode</code></pre>
+voxblu-ctl hud-toggle      # pin / unpin overlay
+voxblu-ctl mode-always-on  # switch Input Mode</code></pre>
           </div>
         </div>
       </div>
