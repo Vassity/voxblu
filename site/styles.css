@@ -249,6 +249,34 @@ h1 em {
   padding: 18px 20px 14px;
   gap: 6px;
 }
+.hud-frame.studio-mode {
+  max-width: 720px;
+  border-radius: 26px;
+  padding: 16px 24px;
+}
+.hud-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+.hud-frame.orb-mode .hud-meta { justify-content: center; }
+.hud-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.hud-timer {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--subtle);
+}
 .hud-blu-wrap {
   width: 52px;
   height: 52px;
@@ -272,13 +300,19 @@ h1 em {
   text-align: center;
 }
 .hud-caption {
-  font-size: 12.5px;
+  font-size: 12.8px;
   font-weight: 500;
   color: var(--hud-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   margin-bottom: 4px;
+}
+.hud-frame.studio-mode .hud-caption {
+  font-size: 14.5px;
+  white-space: normal;
+  line-height: 1.38;
+  min-height: 2.76em;
 }
 #overlayCanvas {
   width: 100%;

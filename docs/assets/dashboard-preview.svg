@@ -78,10 +78,10 @@
   <text x="953" y="39" text-anchor="middle" fill="#0B121C" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12" font-weight="600">Dictate</text>
   <line x1="228" y1="66" x2="1020" y2="66" stroke="#FFF8EE" stroke-opacity="0.08"/>
 
-  <!-- Hero Card -->
-  <rect x="256" y="92" width="738" height="202" rx="18" fill="url(#heroWash)" stroke="#FFF8EE" stroke-opacity="0.15"/>
+  <!-- Hero Card (Live Streaming + Always-On HUD) -->
+  <rect x="256" y="88" width="738" height="236" rx="18" fill="url(#heroWash)" stroke="#3B9EFF" stroke-opacity="0.45"/>
   <!-- Larger Blu Companion -->
-  <g transform="translate(304, 138)">
+  <g transform="translate(304, 130)">
     <circle r="27" fill="#3B9EFF" fill-opacity="0.15"/>
     <line x1="0" y1="-11" x2="0" y2="-16" stroke="#3B9EFF" stroke-width="2.2" stroke-linecap="round"/>
     <circle cx="0" cy="-18" r="2.6" fill="#88DAFF"/>
@@ -90,51 +90,58 @@
     <line x1="6" y1="-2" x2="6" y2="2" stroke="#0B121C" stroke-width="2.4" stroke-linecap="round"/>
     <path d="M-4.5 4 Q0 8 4.5 4" fill="none" stroke="#0B121C" stroke-width="1.8" stroke-linecap="round"/>
   </g>
-  <text x="346" y="135" fill="#F5F2EB" font-family="Fraunces, Georgia, serif" font-size="18.5" font-weight="600">Ready when you are</text>
-  <text x="346" y="155" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12">en-es-it-pt · Hold F9 · Pasted (Ctrl+V) · 170ms · 17.6× RT</text>
-  <rect x="928" y="124" width="44" height="28" rx="8" fill="#272A33" stroke="#FFF8EE" stroke-opacity="0.16"/>
-  <text x="950" y="142" text-anchor="middle" fill="#F5F2EB" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5">F9</text>
+  <text x="346" y="128" fill="#F5F2EB" font-family="Fraunces, Georgia, serif" font-size="18" font-weight="600">Listening live — 0:08</text>
+  <text x="346" y="147" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.8">en-es-it-pt · Always F9 · Live Stream · HUD Always On</text>
+  <rect x="898" y="114" width="74" height="26" rx="13" fill="#3B9EFF" fill-opacity="0.16" stroke="#3B9EFF" stroke-opacity="0.35"/>
+  <text x="935" y="131" text-anchor="middle" fill="#88DAFF" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.8" font-weight="600">12 words</text>
 
   <!-- Waveform Stage -->
-  <rect x="278" y="178" width="694" height="58" rx="14" fill="#14161D" stroke="#FFF8EE" stroke-opacity="0.08"/>
-  <path d="M312 207 C400 184, 480 230, 568 207 C656 184, 736 230, 824 207 C868 196, 908 214, 938 207" fill="none" stroke="url(#waveLine)" stroke-width="3.2" stroke-linecap="round"/>
-  <path d="M326 207 C416 222, 496 192, 584 207 C672 222, 752 192, 840 207 C878 214, 908 200, 928 207" fill="none" stroke="#88DAFF" stroke-opacity="0.6" stroke-width="1.8" stroke-linecap="round"/>
+  <rect x="278" y="164" width="694" height="48" rx="12" fill="#14161D" stroke="#FFF8EE" stroke-opacity="0.08"/>
+  <path d="M312 188 C400 169, 480 207, 568 188 C656 169, 736 207, 824 188 C868 179, 908 195, 938 188" fill="none" stroke="url(#waveLine)" stroke-width="3.0" stroke-linecap="round"/>
+  <path d="M326 188 C416 201, 496 175, 584 188 C672 201, 752 175, 840 188 C878 194, 908 182, 928 188" fill="none" stroke="#88DAFF" stroke-opacity="0.6" stroke-width="1.8" stroke-linecap="round"/>
+
+  <!-- Live Transcript Feed -->
+  <rect x="278" y="220" width="694" height="50" rx="11" fill="#1B1C22" stroke="#3B9EFF" stroke-opacity="0.40"/>
+  <circle cx="294" cy="236" r="3.2" fill="#3B9EFF"/>
+  <text x="304" y="239" fill="#88DAFF" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10.2" font-weight="600">Live words · 0:08 · 12w</text>
+  <text x="291" y="259" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="13.2" font-weight="500">So now the floating HUD stays visible and streams every word live…</text>
 
   <!-- Hero buttons -->
-  <rect x="278" y="248" width="136" height="34" rx="10" fill="url(#btnGrad)"/>
-  <text x="346" y="269" text-anchor="middle" fill="#0B121C" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5" font-weight="600">Start Dictation</text>
-  <rect x="424" y="248" width="118" height="34" rx="10" fill="#23252D" stroke="#FFF8EE" stroke-opacity="0.16"/>
-  <text x="483" y="269" text-anchor="middle" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5" font-weight="600">Preview HUD</text>
-  <text x="562" y="269" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12.5" font-weight="600">Test Area</text>
+  <rect x="278" y="280" width="124" height="32" rx="9" fill="#F27078" fill-opacity="0.16" stroke="#F27078" stroke-opacity="0.45"/>
+  <text x="340" y="300" text-anchor="middle" fill="#F27078" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12" font-weight="600">Stop &amp; Finish</text>
+  <rect x="411" y="280" width="76" height="32" rx="9" fill="#23252D" stroke="#FFF8EE" stroke-opacity="0.16"/>
+  <text x="449" y="300" text-anchor="middle" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12" font-weight="600">Pause</text>
+  <text x="518" y="300" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="12" font-weight="600">Cancel</text>
+  <rect x="836" y="285" width="38" height="22" rx="11" fill="#3B9EFF"/>
+  <circle cx="863" cy="296" r="8" fill="#0B121C"/>
+  <text x="882" y="300" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.5" font-weight="600">Always-On HUD</text>
+
+  <!-- Experience Profiles Card -->
+  <rect x="256" y="338" width="738" height="106" rx="16" fill="#1B1C22" stroke="#FFF8EE" stroke-opacity="0.09"/>
+  <text x="276" y="362" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="13.5" font-weight="600">Experience &amp; live controls</text>
+  <rect x="910" y="346" width="66" height="22" rx="11" fill="#3B9EFF" fill-opacity="0.15"/>
+  <text x="943" y="361" text-anchor="middle" fill="#88DAFF" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10.5" font-weight="600">Studio</text>
+
+  <text x="276" y="391" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.2">Preset</text>
+  <rect x="330" y="374" width="84" height="26" rx="8" fill="#23252D" stroke="#FFF8EE" stroke-opacity="0.12"/>
+  <text x="372" y="391" text-anchor="middle" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11">Precision</text>
+  <rect x="422" y="374" width="84" height="26" rx="8" fill="#23252D" stroke="#FFF8EE" stroke-opacity="0.12"/>
+  <text x="464" y="391" text-anchor="middle" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11">Live Flow</text>
+  <rect x="514" y="374" width="90" height="26" rx="8" fill="#23252D" stroke="#FFF8EE" stroke-opacity="0.12"/>
+  <text x="559" y="391" text-anchor="middle" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11">Hands-Free</text>
+  <rect x="612" y="374" width="110" height="26" rx="8" fill="url(#btnGrad)"/>
+  <text x="667" y="391" text-anchor="middle" fill="#0B121C" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11" font-weight="600">Studio / Video</text>
+
+  <text x="276" y="427" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11">Trigger: Tap | Hold (PTT) | Hands-Free | Always-On   ·   Writing: On Stop | Live Words | Live Stream | HUD Only   ·   HUD: On Speak | Always On | Hidden</text>
 
   <!-- Quick Setup Checklist -->
-  <text x="256" y="328" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="14" font-weight="600">Quick setup</text>
-  <rect x="902" y="312" width="92" height="22" rx="11" fill="#4CD4A0" fill-opacity="0.15"/>
-  <text x="948" y="327" text-anchor="middle" fill="#4CD4A0" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="10.5" font-weight="600">4 of 4 ready</text>
-
-  <g transform="translate(256, 344)">
-    <rect width="738" height="52" rx="13" fill="#1B1C22" stroke="#4CD4A0" stroke-opacity="0.32"/>
-    <circle cx="28" cy="26" r="13" fill="#4CD4A0" fill-opacity="0.16" stroke="#4CD4A0" stroke-opacity="0.35"/>
-    <text x="28" y="30" text-anchor="middle" fill="#4CD4A0" font-size="12" font-weight="700">✓</text>
-    <text x="54" y="23" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="13" font-weight="600">Model pack</text>
-    <text x="54" y="39" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.5">Active: en-es-it-pt · Silero VAD ready</text>
-    <text x="712" y="30" text-anchor="end" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.5" font-weight="600">Manage</text>
-  </g>
-  <g transform="translate(256, 405)">
-    <rect width="738" height="52" rx="13" fill="#1B1C22" stroke="#4CD4A0" stroke-opacity="0.32"/>
-    <circle cx="28" cy="26" r="13" fill="#4CD4A0" fill-opacity="0.16" stroke="#4CD4A0" stroke-opacity="0.35"/>
-    <text x="28" y="30" text-anchor="middle" fill="#4CD4A0" font-size="12" font-weight="700">✓</text>
-    <text x="54" y="23" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="13" font-weight="600">Microphone</text>
-    <text x="54" y="39" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.5">Input: default</text>
-    <text x="712" y="30" text-anchor="end" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.5" font-weight="600">Check mic</text>
-  </g>
-  <g transform="translate(256, 466)">
-    <rect width="738" height="52" rx="13" fill="#1B1C22" stroke="#4CD4A0" stroke-opacity="0.32"/>
-    <circle cx="28" cy="26" r="13" fill="#4CD4A0" fill-opacity="0.16" stroke="#4CD4A0" stroke-opacity="0.35"/>
-    <text x="28" y="30" text-anchor="middle" fill="#4CD4A0" font-size="12" font-weight="700">✓</text>
-    <text x="54" y="23" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="13" font-weight="600">Hotkey</text>
-    <text x="54" y="39" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.5">Hold · F9</text>
-    <text x="712" y="30" text-anchor="end" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.5" font-weight="600">Change</text>
+  <g transform="translate(256, 458)">
+    <rect width="738" height="58" rx="13" fill="#1B1C22" stroke="#4CD4A0" stroke-opacity="0.32"/>
+    <circle cx="28" cy="29" r="13" fill="#4CD4A0" fill-opacity="0.16" stroke="#4CD4A0" stroke-opacity="0.35"/>
+    <text x="28" y="33" text-anchor="middle" fill="#4CD4A0" font-size="12" font-weight="700">✓</text>
+    <text x="54" y="26" fill="#F5F2EB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="13" font-weight="600">All systems ready (4 of 4)</text>
+    <text x="54" y="42" fill="#A8A4AB" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.2">TinyASR + 5 ONNX engines · Friendly mic/speaker · Custom hotkeys · Studio 2-line caption HUD</text>
+    <text x="712" y="33" text-anchor="end" fill="#4CD4A0" font-family="'Plus Jakarta Sans', ui-sans-serif, sans-serif" font-size="11.5" font-weight="600">Ready</text>
   </g>
 
   <!-- Warm Paper Mini Preview Card (bottom right callout) -->

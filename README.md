@@ -27,8 +27,11 @@ Instead of typing into a chat box, editor, or terminal, press a hotkey, speak na
 - **Tiny binary + optional heavy engines:** Compiles to a **~5 MB native executable** linked against [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr) (~31–39 MB CPU packs across 75 languages) — **plus 1-click installable `sherpa-onnx v2.0.4` engines** (**Parakeet TDT 0.6B v3**, **Whisper Large v3 Turbo**, **Qwen3-ASR 0.6B**, **SenseVoice Small**, and **Moonshine Tiny EN**) with a CPU / CUDA provider toggle.
 - **Speed & Quality meters on every model:** Every pack and engine displays **5-pip Speed (`× RT`)**, **Quality (published WER/CER)**, and **RAM hints** — plus live measured latency (`ms · × RT`) on your own hardware in the Dashboard and History.
 - **Complete Handy-class speech-to-text workflow & deep customization:**
-  - **Live streaming dictation modes (`On Stop`, `Live Words`, `Live Stream`):** Watch words appear in real time as you speak — `Live Stream` computes minimal UTF-8 backspace/type diffs directly into your focused window (token-by-token on TinyASR, phrase-on-pause on ONNX engines), `Live Words` appends committed phrases with zero flicker, and `On Stop` pastes the full polished transcript when you finish.
-  - **3 trigger modes (`Toggle`, `Hold / PTT`, `Hands-Free`):** Tap once to start/stop, hold to talk, or go **Hands-Free** with automatic silence stop (`auto_stop_secs`, default `3s`).
+  - **Always-On HUD & `Studio` 2-line caption bar:** Keep the floating voice visual pinned on screen even while idle (`On Speak`, `Always On`, or `Hidden`), with live breathing Blu, elapsed timer & word count (`0:08 · 16w`), UTF-8-safe **rolling tail captions** so words never clip off screen, and a wide **`Studio`** 2-line live caption size built for demos, streams, and video recordings.
+  - **4 live writing modes (`On Stop`, `Live Words`, `Live Stream`, `HUD Only`):** Watch words appear in real time as you speak — `Live Stream` computes minimal UTF-8 backspace/type diffs directly into your focused window (token-by-token on TinyASR, phrase-on-pause on ONNX engines), `Live Words` appends committed phrases with zero flicker, `On Stop` shows live HUD words and pastes the clean final transcript when you finish, and `HUD Only` displays pure live subtitles without touching your clipboard or focused app.
+  - **4 trigger modes (`Toggle`, `Hold / PTT`, `Hands-Free`, `Always-On`):** Tap once to start/stop, hold to talk, go **Hands-Free** with automatic silence stop (default `3s`), or enable continuous **Always-On** listening that commits each utterance on pauses and keeps listening seamlessly without shutting off the mic.
+  - **1-click Experience Profiles & live Start controls:** Switch instantly right on the **Start** screen between **Precision**, **Live Flow**, **Hands-Free**, and **Studio / Video** — complete with an in-app **Live Transcript Feed**, **Pause / Resume**, **Stop**, **Cancel**, and **Copy** controls.
+  - **Instant remote-control CLI (`voxblu-ctl`):** Toggle Always-On HUD, pause/resume, switch trigger/writing modes, or jump into any experience profile in `< 0.4 ms` from any window-manager keybind or script.
   - **Responsive layout at every screen size:** Fluidly adapts between full-screen (`228pt` sidebar), medium tiled splits (`168pt` rail), and narrow floating windows (`440×420` compact top pill navigation + stacked cards and tables) with zero letter-wrapping or overflow.
   - **Input & Output Device Selection:** Pick the exact **microphone** and **speaker/headphones** by friendly name across PipeWire/Pulse (incl. USB mics, Bluetooth headsets, and virtual sources like `Easy Effects Source`), macOS CoreAudio, and Windows (`waveIn`/`waveOut`) — with live **input gain** (`75%–250%`), **auto-stop on silence** (`Off`, `2s`, `3s`, `5s`, `8s`), and a **Test sound** button for playback chimes.
   - **Personalized Hotkey Builder:** Record shortcuts live *or* type any custom combination manually with clickable modifier chips (`Super`/`Cmd`, `Ctrl`, `Alt`, `Shift`) — supports `F1–F24`, punctuation (`;`, `` ` ``, `/`, …), `CapsLock`, `RightAlt`/`RightCtrl`, `Mouse4`/`Mouse5`, plus 4 independent slots (**Toggle**, **Hold/PTT**, **Cancel**, **Paste Last**).
@@ -56,12 +59,12 @@ Every preset uses a perceptual decibel scale (`-52 dBFS` → `-6 dBFS`), peak-at
 <img src="docs/assets/dashboard-preview.svg" alt="VoxBlu v2.6 Dashboard Layout Preview" width="100%">
 
 Calm, customer-ready studio UI inspired by [Handy](https://github.com/cjpais/Handy), Linear, Raycast, Wispr Flow, and Craft — with **Midnight** (warm velvet slate) & **Warm Paper** (cream linen) themes, 5 WCAG-tuned accents (**Sky Blu**, **Seafoam**, **Coral**, **Matcha**, **Ink**), Apple-style squircle surfaces, crisp vector icons, bespoke themed controls, and **Blu** — VoxBlu's tiny state-aware companion:
-1. **Start** — Live Blu + waveform hero, **last paste status & live speed (`ms · × RT`)**, `X of 4 ready` setup checklist (showing friendly mic & speaker names), and recent transcripts.
+1. **Start** — Live Blu + waveform hero, **in-app Live Transcript Feed** with timer/word count + **Pause / Resume / Stop / Cancel**, **1-click Experience Profiles** (`Precision`, `Live Flow`, `Hands-Free`, `Studio / Video`), quick Trigger / Writing / HUD visibility controls, **last paste status & live speed (`ms · × RT`)**, `X of 4 ready` setup checklist, and recent transcripts.
 2. **Models** — Compact **Active Engine + Language picker** (works for TinyASR *and* Pro ONNX engines), **filter tabs (`All` / `Installed` / `Pro` / `TinyASR`) + search + Specs toggle**, **2-column Pro Engine cards** (`sherpa-onnx v2.0.4`, CUDA toggle, CPU threads), **scannable TinyASR table** with language badges & 5-pip Speed/Quality meters, and 3-column companion modules (`Silero VAD`, `TinyLID`, `TinyPar`).
 3. **Audio** — **24-bar segmented VU meter** with live 3-second dBFS test, **input gain** (`75%–250%`), **silence auto-stop**, **friendly Microphone & Speaker/Headphone selectors** (+ **Test sound** button), **4 chime styles + volume**, **targeted mute while recording**, and `Fast` / `Accurate` / **CPU threads** controls.
-4. **Hotkey** — **Writing mode** (`On Stop`, `Live Words`, `Live Stream`), **Paste method & clipboard handling** (`Smart`, `Ctrl+Sh+V`, `Shift+Ins`, `Type`, `Copy`, restore clipboard + delay cycle, **Auto-Enter**, trailing space, max duration), **Trigger mode** (`Toggle`, `Hold / PTT`, `Hands-Free`), **Personalized Hotkey Builder** (4 slots: `Toggle` / `PTT` / `Cancel` / `Paste Last`, live recorder + manual custom chord editor + clickable modifier chips, `F1–F24`, punctuation, `RightAlt`/`CapsLock`), live **Test Area**, and auto-generated `voxblu-ctl` snippets (incl. cancel & paste-last).
-5. **Overlay** — 5 presets + `Hidden (None)` option, positions, sizes, opacity, live captions, and accent palette.
-6. **Dictionary** (with **Auto-capitalize** & local **Remove filler words** toggles) · **Post-Process** (Ollama / OpenAI / Groq presets, `${output}` prompt, off by default) · **History** (with measured latency) · **Settings** (**Updates**, Launch on login, Start hidden, **History retention limit**, **Config/Models folder openers**, **Copy diagnostics**, theme studio, About).
+4. **Hotkey** — **Writing mode** (`On Stop`, `Live Words`, `Live Stream`, `HUD Only`), **Paste method & clipboard handling** (`Smart`, `Ctrl+Sh+V`, `Shift+Ins`, `Type`, `Copy`, restore clipboard + delay cycle, **Auto-Enter**, trailing space, max duration), **Trigger mode** (`Toggle`, `Hold / PTT`, `Auto`, `Always-On`), **Personalized Hotkey Builder** (4 slots: `Toggle` / `PTT` / `Cancel` / `Paste Last`, live recorder + manual custom chord editor + clickable modifier chips, `F1–F24`, punctuation, `RightAlt`/`CapsLock`), live **Test Area**, and auto-generated `voxblu-ctl` snippets (incl. pause, HUD toggle, studio profile, cancel & paste-last).
+5. **Overlay** — Prominent **HUD visibility** (`On Speak`, `Always On`, `Hidden`), 5 presets, positions, 4 sizes (`Compact`, `Standard`, `Wide`, **`Studio` 2-line video captions**), opacity (`60%–100%`), live rolling captions, **timer & word count toggle**, and accent palette.
+6. **Dictionary** (with **Auto-capitalize** & local **Remove filler words** toggles) · **Post-Process** (Ollama / OpenAI / Groq presets, `${output}` prompt, off by default) · **History** (measured latency + **Copy All / Export `.md`**) · **Settings** (**Updates**, Launch on login, Start hidden, **History retention limit**, **Config/Models folder openers**, **Copy diagnostics**, theme studio, About).
 
 ---
 
@@ -173,13 +176,19 @@ blood build voxblu.main -o build/voxblu.exe
 ```sh
 voxblu                     # Open Dashboard (or focus running instance)
 voxblu daemon              # Start headless in background for hotkeys
-voxblu toggle --launch     # Toggle recording (auto-launches daemon if absent)
-voxblu start / stop        # Push-to-talk press / release
-voxblu cancel              # Cancel active recording without pasting
-voxblu paste-last          # Re-paste the most recent transcript
-voxblu status              # Print idle | detecting | listening | polishing | pasted | error
-voxblu transcribe file.wav # Offline WAV transcription [--lang en|auto|...]
-voxblu quit                # Clean shutdown
+voxblu toggle --launch          # Toggle recording (auto-launches daemon if absent)
+voxblu start / stop             # Push-to-talk press / release
+voxblu pause                    # Pause or resume active recording without losing text
+voxblu cancel                   # Cancel active recording without pasting
+voxblu paste-last               # Re-paste the most recent transcript
+voxblu hud-toggle               # Pin/unpin Always-On floating HUD instantly
+voxblu hud-always-on | hud-auto | hud-hide
+voxblu mode-toggle | mode-ptt | mode-hands-free | mode-always-on
+voxblu live-on-stop | live-words | live-stream | live-caption
+voxblu profile-precision | profile-live-flow | profile-hands-free | profile-studio
+voxblu status                   # Print idle | detecting | listening | paused | polishing | pasted | error
+voxblu transcribe file.wav      # Offline WAV transcription [--lang en|auto|...]
+voxblu quit                     # Clean shutdown
 ```
 
 **Hyprland** (`~/.config/hypr/hyprland.conf`) — use `voxblu-ctl` for instant sub-millisecond triggering (or `voxblu` directly):

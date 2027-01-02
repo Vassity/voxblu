@@ -6,6 +6,7 @@ pub enum DictState {
     Idle
     Detecting
     Listening
+    Paused
     Polishing
     Pasted
     Error
@@ -16,6 +17,7 @@ pub fn state_name(s: voxblu.state.DictState) -> str {
         .Idle => "idle"
         .Detecting => "detecting"
         .Listening => "listening"
+        .Paused => "paused"
         .Polishing => "polishing"
         .Pasted => "pasted"
         .Error => "error"
@@ -27,6 +29,7 @@ pub fn state_label(s: voxblu.state.DictState) -> str {
         .Idle => "Ready"
         .Detecting => "Detecting language..."
         .Listening => "Listening"
+        .Paused => "Paused"
         .Polishing => "Polishing..."
         .Pasted => "Pasted"
         .Error => "Error"
@@ -317,12 +320,13 @@ pub fn format_context_terms(terms: str) -> str {
     std.text.join(parts, ", ")
 }
 
-/// Pure transition helper deciding what a `toggle` / `start` / `stop` command does.
+/// Pure transition helper deciding what a `toggle` / `start` / `stop` / `pause` command does.
 @derive(Copy, Eq, Show)
 pub enum TriggerCmd {
     Toggle
     Start
     Stop
+    Pause
 }
 
 @derive(Copy, Eq, Show)
@@ -330,14 +334,142 @@ pub enum StateAction {
     None
     BeginCapture
     FinishCapture
+    PauseCapture
+    ResumeCapture
 }
 
 pub fn plan_trigger(cur: voxblu.state.DictState, cmd: voxblu.state.TriggerCmd) -> voxblu.state.StateAction {
     match (cur, cmd) {
         (.Idle, .Toggle) | (.Idle, .Start) | (.Pasted, .Toggle) | (.Pasted, .Start) | (.Error, .Toggle) | (.Error, .Start) => .BeginCapture
-        (.Listening, .Toggle) | (.Listening, .Stop) | (.Detecting, .Toggle) | (.Detecting, .Stop) => .FinishCapture
+        (.Listening, .Toggle) | (.Listening, .Stop) | (.Detecting, .Toggle) | (.Detecting, .Stop) | (.Paused, .Toggle) | (.Paused, .Stop) => .FinishCapture
+        (.Listening, .Pause) | (.Detecting, .Pause) => .PauseCapture
+        (.Paused, .Pause) | (.Paused, .Start) => .ResumeCapture
         _ => .None
     }
+}
+
+/// Counts non-empty whitespace-delimited words in a transcript.
+pub fn count_words(text: str) -> u64 {
+    let n: u64 = 0u64
+    let in_word = false
+    let i: u64 = 0u64
+    while i < text.len() {
+        let b = text.byte(i)
+        let is_ws = (b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8)
+        if is_ws {
+            in_word = false
+        } else if !in_word {
+            in_word = true
+            n += 1u64
+        }
+        i += 1u64
+    }
+    n
+}
+
+/// Formats elapsed milliseconds as `M:SS` for HUD and Start live recording timers.
+pub fn format_timer_mmss(ms: i64) -> str {
+    let total_s = if ms <= 0i64 { 0i64 } else { ms / 1000i64 }
+    let mins = total_s / 60i64
+    let secs = total_s % 60i64
+    let ss = if secs < 10i64 { "0${secs}" } else { "${secs}" }
+    "${mins}:${ss}"
+}
+
+priv fn collapse_ws_line(text: str) -> str {
+    let out = ""
+    let prev_sp = true
+    let i: u64 = 0u64
+    while i < text.len() {
+        let b = text.byte(i)
+        if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 {
+            if !prev_sp {
+                out.push(" ")
+                prev_sp = true
+            }
+            i += 1u64
+        } else {
+            let d = std.text.decode_char(text, i)
+            let step = if d.len > 0u64 { d.len } else { 1u64 }
+            out.push(text[i..(i + step)])
+            prev_sp = false
+            i += step
+        }
+    }
+    out.trim().clone()
+}
+
+/// Returns a UTF-8-safe rolling tail of `text` capped to roughly `max_chars` codepoints,
+/// snapping to a word boundary and prefixing `"… "` so the newest spoken words stay visible.
+pub fn live_caption_tail(text: str, max_chars: u64) -> str {
+    let clean = collapse_ws_line(text)
+    if clean.is_empty() || max_chars == 0u64 { return "" }
+    let starts: Vec<u64> = []
+    let i: u64 = 0u64
+    while i < clean.len() {
+        starts.push(i)
+        let d = std.text.decode_char(clean, i)
+        i += if d.len > 0u64 { d.len } else { 1u64 }
+    }
+    let total = starts.len()
+    if total <= max_chars {
+        return clean
+    }
+    let budget = if max_chars > 2u64 { max_chars - 2u64 } else { max_chars }
+    let raw_idx = total - budget
+    let byte_pos = starts[raw_idx]
+    // Advance past a cut mid-word to the next space if one lies within 18 bytes
+    let cut = byte_pos
+    if cut > 0u64 && clean.byte(cut - 1u64) != 32u8 {
+        let scan = cut
+        let limit = std.num.min(clean.len(), cut + 18u64)
+        let found_sp = false
+        while scan < limit {
+            if clean.byte(scan) == 32u8 {
+                cut = scan + 1u64
+                found_sp = true
+                break
+            }
+            scan += 1u64
+        }
+        if !found_sp {
+            cut = byte_pos
+        }
+    }
+    let tail = clean[cut..clean.len()].trim()
+    if tail.is_empty() { return clean[byte_pos..clean.len()].clone() }
+    "… ${tail}"
+}
+
+/// Wraps a rolling caption into two balanced lines of up to `line_chars` codepoints each.
+/// Designed for the `Studio` floating overlay so real-time spoken words never clip off screen.
+pub fn split_caption_two_lines(text: str, line_chars: u64) -> (str, str) {
+    let lc = if line_chars < 12u64 { 12u64 } else { line_chars }
+    let tail = live_caption_tail(text, lc * 2u64 - 2u64)
+    if tail.is_empty() { return ("", "") }
+    let starts: Vec<u64> = []
+    let i: u64 = 0u64
+    while i < tail.len() {
+        starts.push(i)
+        let d = std.text.decode_char(tail, i)
+        i += if d.len > 0u64 { d.len } else { 1u64 }
+    }
+    if starts.len() <= lc {
+        return (tail, "")
+    }
+    let split_byte = starts[lc]
+    let best = split_byte
+    let back = split_byte
+    while back > 0u64 && split_byte - back <= 24u64 {
+        if tail.byte(back) == 32u8 {
+            best = back
+            break
+        }
+        back -= 1u64
+    }
+    let l1 = tail[0..best].trim().clone()
+    let l2 = tail[best..tail.len()].trim().clone()
+    (l1, l2)
 }
 
 /// Minimal UTF-8 prefix diff for incremental live typing (backspaces + new suffix).

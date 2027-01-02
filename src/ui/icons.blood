@@ -39,6 +39,7 @@ pub fn paint_blu_mark(
     let bob = match state {
         .Listening | .Detecting => std.f32.sin(phase * 5.2) * (s * 0.025 + energy * s * 0.035)
         .Polishing => std.f32.sin(phase * 3.0) * (s * 0.02)
+        .Paused => std.f32.sin(phase * 1.1) * (s * 0.008)
         .Pasted => -std.f32.abs(std.f32.sin(phase * 4.5)) * (s * 0.035)
         _ => std.f32.sin(phase * 1.9) * (s * 0.018)
     }
@@ -116,6 +117,13 @@ pub fn paint_blu_mark(
             c.line(ui.canvas.Pt.new(cx - eye_dx - e, eye_y), ui.canvas.Pt.new(cx - eye_dx + e, eye_y), ic_st(eye_c, eye_sw * 0.88))
             c.line(ui.canvas.Pt.new(cx + eye_dx - e, eye_y), ui.canvas.Pt.new(cx + eye_dx + e, eye_y), ic_st(eye_c, eye_sw * 0.88))
             c.line(ui.canvas.Pt.new(cx - r * 0.10, y0 + r * 0.20), ui.canvas.Pt.new(cx + r * 0.10, y0 + r * 0.20), ic_st(eye_c.with_alpha(0.85), eye_sw * 0.72))
+        }
+        .Paused => {
+            // Calm half-closed resting eyes + quiet small flat smile
+            let e = r * 0.13
+            c.line(ui.canvas.Pt.new(cx - eye_dx - e, eye_y), ui.canvas.Pt.new(cx - eye_dx + e, eye_y), ic_st(eye_c, eye_sw * 0.85))
+            c.line(ui.canvas.Pt.new(cx + eye_dx - e, eye_y), ui.canvas.Pt.new(cx + eye_dx + e, eye_y), ic_st(eye_c, eye_sw * 0.85))
+            c.line(ui.canvas.Pt.new(cx - r * 0.08, y0 + r * 0.18), ui.canvas.Pt.new(cx + r * 0.08, y0 + r * 0.18), ic_st(eye_c.with_alpha(0.80), eye_sw * 0.70))
         }
         .Error => {
             // Gentle worried dots + tiny tilted line

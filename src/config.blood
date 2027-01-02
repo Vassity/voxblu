@@ -28,6 +28,15 @@ pub enum OverlaySize {
     Compact
     Standard
     Wide
+    Studio
+}
+
+@derive(Copy, Eq, Show)
+pub enum ExperienceProfile {
+    Precision
+    LiveFlow
+    HandsFree
+    Studio
 }
 
 @derive(Copy, Eq, Show)
@@ -53,6 +62,7 @@ pub enum TriggerMode {
     Toggle
     PushToTalk
     HandsFree
+    AlwaysOn
 }
 
 @derive(Copy, Eq, Show)
@@ -60,6 +70,7 @@ pub enum LiveTypingMode {
     OnStop
     LiveWords
     LiveStream
+    CaptionOnly
 }
 
 @derive(Copy, Eq, Show)
@@ -113,6 +124,8 @@ pub struct Config {
     pub overlay_preset: voxblu.config.OverlayPreset = .FlowingStrands
     pub overlay_position: voxblu.config.OverlayPosition = .BottomCenter
     pub overlay_size: voxblu.config.OverlaySize = .Standard
+    pub overlay_always_on: bool = false
+    pub overlay_show_timer: bool = true
     pub accent_theme: voxblu.config.AccentTheme = .ElectricBlue
     pub show_live_caption: bool = true
     pub overlay_opacity: f32 = 0.94
@@ -198,6 +211,16 @@ pub fn size_id(s: voxblu.config.OverlaySize) -> str {
         .Compact => "compact"
         .Standard => "standard"
         .Wide => "wide"
+        .Studio => "studio"
+    }
+}
+
+pub fn size_label(s: voxblu.config.OverlaySize) -> str {
+    match s {
+        .Compact => "Compact"
+        .Standard => "Standard"
+        .Wide => "Wide"
+        .Studio => "Studio"
     }
 }
 
@@ -205,6 +228,7 @@ pub fn parse_size(s: str) -> voxblu.config.OverlaySize {
     match s.trim() {
         "compact" => .Compact
         "wide" => .Wide
+        "studio" => .Studio
         _ => .Standard
     }
 }
@@ -284,6 +308,7 @@ pub fn trigger_id(t: voxblu.config.TriggerMode) -> str {
         .Toggle => "toggle"
         .PushToTalk => "push-to-talk"
         .HandsFree => "hands-free"
+        .AlwaysOn => "always-on"
     }
 }
 
@@ -292,6 +317,7 @@ pub fn trigger_short_label(t: voxblu.config.TriggerMode) -> str {
         .Toggle => "Tap"
         .PushToTalk => "Hold"
         .HandsFree => "Auto"
+        .AlwaysOn => "Always"
     }
 }
 
@@ -299,6 +325,7 @@ pub fn parse_trigger(s: str) -> voxblu.config.TriggerMode {
     match s.trim() {
         "push-to-talk" => .PushToTalk
         "hands-free" => .HandsFree
+        "always-on" => .AlwaysOn
         _ => .Toggle
     }
 }
@@ -308,6 +335,7 @@ pub fn live_typing_id(m: voxblu.config.LiveTypingMode) -> str {
         .OnStop => "on-stop"
         .LiveWords => "live-words"
         .LiveStream => "live-stream"
+        .CaptionOnly => "caption-only"
     }
 }
 
@@ -316,6 +344,7 @@ pub fn live_typing_label(m: voxblu.config.LiveTypingMode) -> str {
         .OnStop => "On Stop"
         .LiveWords => "Live Words"
         .LiveStream => "Live Stream"
+        .CaptionOnly => "HUD Only"
     }
 }
 
@@ -323,8 +352,82 @@ pub fn parse_live_typing(s: str) -> voxblu.config.LiveTypingMode {
     match s.trim() {
         "live-words" => .LiveWords
         "live-stream" => .LiveStream
+        "caption-only" => .CaptionOnly
         _ => .OnStop
     }
+}
+
+pub fn profile_label(p: voxblu.config.ExperienceProfile) -> str {
+    match p {
+        .Precision => "Precision"
+        .LiveFlow => "Live Flow"
+        .HandsFree => "Hands-Free"
+        .Studio => "Studio"
+    }
+}
+
+/// Applies one of VoxBlu's 1-click experience presets while preserving user devices, model, hotkeys, and theme.
+pub fn apply_profile(mut c: voxblu.config.Config, p: voxblu.config.ExperienceProfile) {
+    match p {
+        .Precision => {
+            c.trigger_mode = .PushToTalk
+            c.live_typing = .OnStop
+            c.overlay_always_on = false
+            if c.overlay_position is .Hidden { c.overlay_position = .BottomCenter }
+            c.overlay_size = .Standard
+            c.show_live_caption = true
+            c.beam_width = 4u32
+        }
+        .LiveFlow => {
+            c.trigger_mode = .Toggle
+            c.live_typing = .LiveStream
+            c.overlay_always_on = true
+            if c.overlay_position is .Hidden { c.overlay_position = .BottomCenter }
+            c.overlay_size = .Standard
+            c.show_live_caption = true
+            c.overlay_show_timer = true
+        }
+        .HandsFree => {
+            c.trigger_mode = .HandsFree
+            c.live_typing = .LiveWords
+            c.overlay_always_on = false
+            if c.overlay_position is .Hidden { c.overlay_position = .BottomCenter }
+            c.overlay_size = .Standard
+            c.show_live_caption = true
+            if c.auto_stop_secs == 0u32 { c.auto_stop_secs = 3u32 }
+        }
+        .Studio => {
+            c.trigger_mode = .AlwaysOn
+            c.live_typing = .LiveStream
+            c.overlay_always_on = true
+            if c.overlay_position is .Hidden { c.overlay_position = .BottomCenter }
+            if c.overlay_preset is .PulseOrb || c.overlay_preset is .RadialHud {
+                c.overlay_preset = .FlowingStrands
+            }
+            c.overlay_size = .Studio
+            c.show_live_caption = true
+            c.overlay_show_timer = true
+            c.mute_while_recording = false
+        }
+    }
+}
+
+/// Returns the matching experience profile when core mode fields line up, or `.None` for Custom.
+pub fn detect_profile(c: voxblu.config.Config) -> Option<voxblu.config.ExperienceProfile> {
+    if c.overlay_position is .Hidden { return .None }
+    if c.trigger_mode is .PushToTalk && c.live_typing is .OnStop && !c.overlay_always_on && c.beam_width == 4u32 {
+        return .Some(.Precision)
+    }
+    if c.trigger_mode is .Toggle && c.live_typing is .LiveStream && c.overlay_always_on && !(c.overlay_size is .Studio) {
+        return .Some(.LiveFlow)
+    }
+    if c.trigger_mode is .HandsFree && c.live_typing is .LiveWords && !c.overlay_always_on {
+        return .Some(.HandsFree)
+    }
+    if c.trigger_mode is .AlwaysOn && c.live_typing is .LiveStream && c.overlay_always_on && c.overlay_size is .Studio && c.show_live_caption {
+        return .Some(.Studio)
+    }
+    .None
 }
 
 pub fn chime_style_int(style: str) -> i32 {
@@ -437,6 +540,8 @@ pub fn Config.to_toml(c: voxblu.config.Config) -> str {
         "overlay_preset = \"${preset_id(c.overlay_preset)}\"",
         "overlay_position = \"${position_id(c.overlay_position)}\"",
         "overlay_size = \"${size_id(c.overlay_size)}\"",
+        "overlay_always_on = ${if c.overlay_always_on { "true" } else { "false" }}",
+        "overlay_show_timer = ${if c.overlay_show_timer { "true" } else { "false" }}",
         "accent_theme = \"${accent_id(c.accent_theme)}\"",
         "show_live_caption = ${if c.show_live_caption { "true" } else { "false" }}",
         "overlay_opacity_pct = ${op_i}",
@@ -567,6 +672,8 @@ pub fn Config.from_toml(text: str) -> voxblu.config.Config {
             "overlay_preset" => c.overlay_preset = parse_preset(unesc(val))
             "overlay_position" => c.overlay_position = parse_position(unesc(val))
             "overlay_size" => c.overlay_size = parse_size(unesc(val))
+            "overlay_always_on" => c.overlay_always_on = parse_bool(val, c.overlay_always_on)
+            "overlay_show_timer" => c.overlay_show_timer = parse_bool(val, c.overlay_show_timer)
             "accent_theme" => c.accent_theme = parse_accent(unesc(val))
             "show_live_caption" => c.show_live_caption = parse_bool(val, c.show_live_caption)
             "overlay_opacity_pct" => {

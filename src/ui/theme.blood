@@ -249,6 +249,7 @@ pub fn state_accent(p: voxblu.ui.Palette, st: voxblu.state.DictState) -> (ui.Col
         .Idle => (p.muted, p.border_strong)
         .Detecting => (p.accent2, p.accent)
         .Listening => (p.accent, p.accent2)
+        .Paused => (p.warn, p.muted)
         .Polishing => (p.polishing, p.accent2)
         .Pasted => (p.ok, p.accent2)
         .Error => (p.err, p.warn)

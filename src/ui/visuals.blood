@@ -61,8 +61,9 @@ pub fn paint_preset(
     let (c1, c2) = state_accent(pal, state)
     let working = state is .Polishing
     let pasted = state is .Pasted
+    let paused = state is .Paused
     let live = state is .Listening || state is .Detecting || preview
-    let e = if live { std.num.clamp(energy, 0.05, 1.0) } else if working { 0.36 } else if pasted { 0.25 } else { 0.06 }
+    let e = if live { std.num.clamp(energy, 0.05, 1.0) } else if working { 0.36 } else if pasted { 0.25 } else if paused { 0.12 } else { 0.08 + 0.04 * (0.5 + 0.5 * std.f32.sin(phase * 1.6)) }
     let dark = pal.is_dark
 
     match preset {

@@ -152,3 +152,24 @@ pub fn prune_entries(items: [voxblu.history.Entry], max_items: u32) -> Vec<voxbl
     }
     out
 }
+
+/// Renders transcript history cleanly as Markdown (newest first) for local export.
+pub fn format_markdown_export(items: [voxblu.history.Entry]) -> str {
+    let lines: Vec<str> = ["# VoxBlu Transcript Export", ""]
+    let i = items.len()
+    while i > 0u64 {
+        i -= 1u64
+        let e = items[i]
+        let secs = e.duration_ms / 1000i64
+        let lat = if e.transcribe_ms > 0i64 { " · ${e.transcribe_ms}ms" } else { "" }
+        lines.push("## #${e.id} · ${e.language} · ${e.model_id} · ${secs}s${lat}")
+        lines.push("")
+        lines.push(e.text.clone())
+        lines.push("")
+    }
+    std.text.join(lines, "\n")
+}
+
+pub fn export_path() -> str needs { voxblu.host.Host } {
+    "${voxblu.host.data_dir()}/exports/transcripts.md"
+}

@@ -55,12 +55,23 @@
             <canvas id="hudBlu" width="88" height="88" aria-label="Blu companion state indicator"></canvas>
           </div>
           <div class="hud-body">
-            <div class="hud-caption" id="hudCaption">Hold F9 and speak — live words stream right here…</div>
+            <div class="hud-meta">
+              <span class="hud-badge" id="hudBadge">Always On</span>
+              <span class="hud-timer" id="hudTimer">0:08 · 14w</span>
+            </div>
+            <div class="hud-caption" id="hudCaption">Speaking live — words stream right here as you talk…</div>
             <canvas id="overlayCanvas" width="700" height="84" aria-label="Interactive VoxBlu overlay animation preview"></canvas>
           </div>
         </div>
 
         <div class="controls">
+          <div class="ctrl-group" role="group" aria-label="Experience Profile">
+            <span class="ctrl-lbl">Experience</span>
+            <button class="chip sm" data-profile="precision" type="button">Precision</button>
+            <button class="chip sm active" data-profile="live-flow" type="button">Live Flow</button>
+            <button class="chip sm" data-profile="hands-free" type="button">Hands-Free</button>
+            <button class="chip sm" data-profile="studio" type="button">Studio (Video)</button>
+          </div>
           <div class="ctrl-group" role="group" aria-label="Overlay Preset">
             <span class="ctrl-lbl">Preset</span>
             <button class="chip active" data-preset="strands" type="button">Flowing Strands</button>
@@ -73,8 +84,15 @@
             <div class="ctrl-group" role="group" aria-label="Overlay State">
               <span class="ctrl-lbl">State</span>
               <button class="chip sm active" data-state="listening" type="button">Listening</button>
+              <button class="chip sm" data-state="paused" type="button">Paused</button>
               <button class="chip sm" data-state="polishing" type="button">Polishing</button>
               <button class="chip sm" data-state="pasted" type="button">Pasted</button>
+            </div>
+            <div class="ctrl-group" role="group" aria-label="HUD Visibility">
+              <span class="ctrl-lbl">HUD</span>
+              <button class="chip sm" data-vis="on-speak" type="button">On Speak</button>
+              <button class="chip sm active" data-vis="always-on" type="button">Always On</button>
+              <button class="chip sm" data-size="studio" id="studioSizeBtn" type="button">Studio 2-Line</button>
             </div>
             <div class="ctrl-group swatches" role="group" aria-label="Accent Palette">
               <span class="ctrl-lbl">Palette</span>
@@ -86,7 +104,7 @@
             </div>
           </div>
         </div>
-        <p class="hint">Interactive preview matching VoxBlu’s native GPU renderers (synthetic voice envelope). Toggle Midnight / Warm Paper in the top bar.</p>
+        <p class="hint">Interactive preview matching VoxBlu’s native GPU renderers (live word-by-word caption + synthetic voice envelope). Toggle Midnight / Warm Paper in the top bar.</p>
       </div>
     </section>
 
@@ -97,20 +115,20 @@
       </div>
       <div class="grid">
         <article class="card">
-          <h3>Live Streaming Dictation</h3>
-          <p>Choose between <strong>On Stop</strong> (clean final paste), <strong>Live Words</strong> (zero-flicker phrase typing), and <strong>Live Stream</strong> (real-time word updates while you speak, like Antigravity). Pair with <strong>Toggle</strong>, <strong>Hold (PTT)</strong>, or <strong>Hands-Free</strong> silence auto-stop.</p>
+          <h3>Always-On Studio HUD &amp; Live Feed</h3>
+          <p>Pin the floating voice visual <strong>Always On</strong> even while idle, or pick <strong>Studio</strong> size for a wide 2-line rolling caption bar with timer &amp; word count — plus a real-time transcript feed right inside the Start screen for videos and demos.</p>
         </article>
         <article class="card">
-          <h3>Responsive at Every Size</h3>
-          <p>Designed cleanly for full-screen monitors, half-screen tiled splits, and compact floating windows (down to <code>440×420</code>) — switching seamlessly from full sidebar to slim rail to a compact top-pill bar without cramped wrapping.</p>
+          <h3>4 Modes &amp; 1-Click Experiences</h3>
+          <p>Switch instantly between <strong>Precision</strong>, <strong>Live Flow</strong>, <strong>Hands-Free</strong>, and <strong>Studio / Video</strong>. Mix <code>Toggle</code>, <code>Hold (PTT)</code>, <code>Hands-Free</code>, or continuous <code>Always-On</code> with <code>On Stop</code>, <code>Live Words</code>, <code>Live Stream</code>, or <code>HUD Only</code>.</p>
         </article>
         <article class="card">
           <h3>Mic &amp; Speaker Selection</h3>
           <p>Choose exact input and output devices by friendly name across PipeWire/Pulse, CoreAudio, and Windows — including USB mics, Bluetooth headsets, and Easy Effects. Tune <strong>mic gain</strong>, <strong>silence auto-stop</strong>, and test either device live.</p>
         </article>
         <article class="card">
-          <h3>Personalized Hotkey Builder</h3>
-          <p>Record live <em>or</em> type any custom shortcut with clickable modifier chips — supports <code>F1–F24</code>, punctuation, <code>CapsLock</code>, <code>RightAlt</code>, <code>Mouse4</code>, plus separate <strong>Toggle</strong>, <strong>PTT</strong>, <strong>Cancel</strong>, and <strong>Paste Last</strong> slots.</p>
+          <h3>Hotkeys, Pause &amp; Instant CLI</h3>
+          <p>Record live <em>or</em> type any custom shortcut with modifier chips (<code>F1–F24</code>, <code>RightAlt</code>, <code>Mouse4</code>, 4 slots). Pause/resume mid-sentence or drive modes &amp; HUD visibility in <code>&lt; 0.4 ms</code> via <code>voxblu-ctl</code>.</p>
         </article>
         <article class="card">
           <h3>Clean Model Browser</h3>
@@ -121,8 +139,8 @@
           <p>Auto-switches <code>Ctrl+V</code> vs. <code>Ctrl+Shift+V</code> in terminals, optional <strong>Auto-Enter</strong>, configurable clipboard restore delay (<code>300–2500 ms</code>), auto-capitalize, and instant local filler-word removal (<code>um</code>, <code>uh</code>, <code>erm</code>, <code>hmm</code>).</p>
         </article>
         <article class="card">
-          <h3>Chimes, Focus &amp; Post-Process</h3>
-          <p>Four synthesized chime styles (<code>Marimba</code>, <code>Soft Pop</code>, <code>Bell</code>, <code>Click</code>), targeted output mute while recording, <code>Hidden</code> overlay mode, and optional off-by-default Ollama / HTTPS LLM post-processing.</p>
+          <h3>Responsive at Every Size</h3>
+          <p>Adapts seamlessly between full-screen monitors (<code>228pt</code> sidebar), medium tiled splits (<code>168pt</code> rail), and compact floating windows (<code>440×420</code> top pill bar). Pairs with optional Ollama / HTTPS post-processing.</p>
         </article>
         <article class="card">
           <h3>Local Privacy &amp; Control</h3>
@@ -151,22 +169,23 @@
           </ul>
         </div>
         <div class="cfg-col">
-          <h4>Hotkeys &amp; Output</h4>
+          <h4>Hotkeys, Modes &amp; Output</h4>
           <ul>
-            <li>Live Writing: <code>On Stop</code>, <code>Live Words</code> &amp; <code>Live Stream</code></li>
-            <li>Trigger modes: <code>Toggle</code>, <code>Hold (PTT)</code> &amp; <code>Hands-Free</code></li>
-            <li>4 shortcut slots + custom chord editor &amp; mod chips</li>
+            <li>1-click presets: <code>Precision</code>, <code>Live Flow</code>, <code>Hands-Free</code>, <code>Studio</code></li>
+            <li>Trigger modes: <code>Toggle</code>, <code>Hold</code>, <code>Auto</code> &amp; <code>Always-On</code></li>
+            <li>Writing: <code>On Stop</code>, <code>Live Words</code>, <code>Live Stream</code> &amp; <code>HUD Only</code></li>
+            <li>Pause/Resume, 4 shortcut slots &amp; <code>voxblu-ctl</code> remote IPC</li>
             <li><code>Smart</code>, <code>Ctrl+Sh+V</code>, <code>Shift+Ins</code>, <code>Type</code>, or <code>Copy</code></li>
-            <li>Auto-Enter, paste delay &amp; clipboard restore timing</li>
           </ul>
         </div>
         <div class="cfg-col">
-          <h4>Models, Text &amp; Data</h4>
+          <h4>Models, HUD &amp; Data</h4>
           <ul>
-            <li>Language selector for both TinyASR &amp; Pro ONNX engines</li>
-            <li>Model filters, search, specs toggle &amp; CPU threads</li>
+            <li>HUD visibility: <code>On Speak</code>, <code>Always On</code> &amp; <code>Hidden</code></li>
+            <li>4 sizes incl. <strong>Studio 2-line captions</strong>, opacity <code>60–100%</code></li>
+            <li>Language selector for TinyASR &amp; Pro ONNX engines</li>
             <li>Auto-capitalize, filler removal, boost &amp; replace rules</li>
-            <li>History retention limit, folder shortcuts &amp; diagnostics</li>
+            <li>History retention limit, <code>Export .md</code> &amp; zero-PII diagnostics</li>
           </ul>
         </div>
       </div>
@@ -297,10 +316,14 @@ blood build voxblu.main -o build/voxblu.exe</code></pre>
 
           <div class="snip">
             <div class="snip-head">
-              <span>Sway binding</span>
-              <button class="copy-btn" type="button" data-copy="bindsym $mod+h exec voxblu-ctl toggle --launch">Copy</button>
+              <span>Live remote control (voxblu-ctl)</span>
+              <button class="copy-btn" type="button" data-copy="voxblu-ctl pause
+voxblu-ctl hud-toggle
+voxblu-ctl profile-studio">Copy</button>
             </div>
-            <pre><code>bindsym $mod+h exec voxblu-ctl toggle --launch</code></pre>
+            <pre><code>voxblu-ctl pause           # pause / resume
+voxblu-ctl hud-toggle      # pin Always-On HUD
+voxblu-ctl profile-studio  # 2-line video mode</code></pre>
           </div>
         </div>
       </div>

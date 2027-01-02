@@ -11,21 +11,38 @@ pub struct OverlaySpec {
 
 pub fn overlay_spec(cfg: voxblu.config.Config) -> voxblu.ui.OverlaySpec {
     let is_orb = cfg.overlay_preset is .PulseOrb || cfg.overlay_preset is .RadialHud
+    let is_studio = !is_orb && (cfg.overlay_size is .Studio)
     let base_w: f32 = if is_orb {
         match cfg.overlay_size {
             .Compact => 104.0
             .Standard => 130.0
             .Wide => 154.0
+            .Studio => 168.0
         }
     } else {
         match cfg.overlay_size {
-            .Compact => 300.0
-            .Standard => 404.0
-            .Wide => 504.0
+            .Compact => 320.0
+            .Standard => 432.0
+            .Wide => 536.0
+            .Studio => 628.0
         }
     }
-    let caption_h: f32 = if cfg.show_live_caption && !is_orb { 28.0 } else { 0.0 }
-    let base_h: f32 = if is_orb { base_w + 26.0 } else { 62.0 + caption_h }
+    let caption_h: f32 = if is_orb {
+        0.0
+    } else if is_studio {
+        if cfg.show_live_caption { 58.0 } else { 24.0 }
+    } else if cfg.show_live_caption {
+        28.0
+    } else {
+        0.0
+    }
+    let base_h: f32 = if is_orb {
+        base_w + 26.0
+    } else if is_studio {
+        54.0 + caption_h
+    } else {
+        64.0 + caption_h
+    }
     let opts = match cfg.overlay_position {
         .BottomCenter | .Hidden => ui.WaylandOptions { layer: .Some(.Overlay), bottom: .Some(28), exclusive_zone: -1, keyboard: .None }
         .TopCenter => ui.WaylandOptions { layer: .Some(.Overlay), top: .Some(28), exclusive_zone: -1, keyboard: .None }
@@ -55,6 +72,7 @@ pub fn draw_overlay<Msg>(
     dict_state: voxblu.state.DictState,
     status_note: str,
     live_text: str,
+    timer_badge: str,
     phase: f32,
     energy: f32,
     ring: [f32],
@@ -64,24 +82,36 @@ pub fn draw_overlay<Msg>(
     let pal = palette(cfg.app_theme, cfg.accent_theme, cfg.overlay_opacity)
     let (c1, _) = state_accent(pal, dict_state)
     let is_orb = cfg.overlay_preset is .PulseOrb || cfg.overlay_preset is .RadialHud
+    let is_studio = !is_orb && (cfg.overlay_size is .Studio)
+    let is_idle_always = cfg.overlay_always_on && (dict_state is .Idle) && !preview_mode
     let pad_outer: f32 = 8.0
+    let brd_col = if is_idle_always { pal.accent.with_alpha(if pal.is_dark { 0.34 } else { 0.30 }) } else { c1.with_alpha(if pal.is_dark { 0.52 } else { 0.46 }) }
 
     let card_st = v.style(ui.Style {
         bg: .Some(pal.overlay_bg)
-        border: .Some(c1.with_alpha(if pal.is_dark { 0.48 } else { 0.44 }))
-        border_w: 1.4
-        corners: if is_orb { .Squircle } else { .Capsule }
-        radius: if is_orb { 32.0 } else { 32.0 }
-        shadow_blur: 10.0
+        border: .Some(brd_col)
+        border_w: if is_studio { 1.5 } else { 1.4 }
+        corners: if is_orb || is_studio { .Squircle } else { .Capsule }
+        radius: if is_orb { 32.0 } else if is_studio { 22.0 } else { 32.0 }
+        shadow_blur: if is_studio { 14.0 } else { 10.0 }
         shadow_dy: 4.0
-        shadow_alpha: if pal.is_dark { 0.34 } else { 0.16 }
-        pad: ui.Insets.xy(if is_orb { 10.0 } else { 16.0 }, if is_orb { 10.0 } else { 9.0 })
+        shadow_alpha: if pal.is_dark { 0.38 } else { 0.16 }
+        pad: ui.Insets.xy(if is_orb { 10.0 } else if is_studio { 18.0 } else { 16.0 }, if is_orb { 10.0 } else if is_studio { 11.0 } else { 9.0 })
     })
 
     let root_st = v.style(ui.Style {
         bg: .Some(ui.Color.clear())
         pad: ui.Insets.all(pad_outer)
     })
+    let dot_col = if is_idle_always { pal.accent } else { c1 }
+    let badge_lbl = if !status_note.is_empty() {
+        status_note
+    } else if is_idle_always {
+        "Always On"
+    } else {
+        voxblu.state.state_label(dict_state)
+    }
+
     v.col("ov-root", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: root_st }) { mut v =>
         if is_orb {
             v.col("ov-card", ui.Box { w: .Fill, h: .Fill, gap: 4.0, align: .Center, justify: .Center, style: card_st }) { mut v =>
@@ -91,14 +121,73 @@ pub fn draw_overlay<Msg>(
                 v.canvas("ov-canvas", ui.Size { w: anim_d, h: anim_d }) { mut ctx, _t =>
                     paint_preset(mut ctx, p_preset, anim_d, anim_d, phase, energy, ring, p_state, pal, preview_mode)
                 }
-                let badge_txt = if !status_note.is_empty() { status_note } else { voxblu.state.state_label(dict_state) }
-                v.text("ov-orb-lbl", badge_txt, v.style(ui.Style {
+                let orb_lbl = if cfg.overlay_show_timer && !timer_badge.is_empty() { timer_badge } else { badge_lbl }
+                v.text("ov-orb-lbl", orb_lbl, v.style(ui.Style {
                     font: ui.Font.aligned(10.5, fonts.ui_semi, .Center)
                     text_trim: .Cap
-                    color: .Some(c1)
+                    color: .Some(dot_col)
                 }))
             }
+        } else if is_studio {
+            let max_line_chars: u64 = 56u64
+            let (line1, line2) = voxblu.state.split_caption_two_lines(live_text, max_line_chars)
+            v.col("ov-card", ui.Box { w: .Fill, h: .Fill, gap: 6.0, justify: .Center, style: card_st }) { mut v =>
+                v.row("ov-st-top", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                    let p_state = dict_state
+                    v.canvas("ov-blu", ui.Size { w: 32.0, h: 32.0 }) { mut ctx, _t =>
+                        paint_blu_mark(mut ctx, 32.0, 32.0, phase, energy, p_state, pal, true)
+                    }
+                    v.row("ov-st-meta", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                        v.rect("ov-st-dot", ui.Box { w: .Fixed { pt: 6.5 }, h: .Fixed { pt: 6.5 }, style: v.style(ui.Style { bg: .Some(dot_col), corners: .Circle }) })
+                        v.text("ov-st-lbl", badge_lbl, v.style(ui.Style {
+                            font: ui.Font.aligned(11.2, fonts.ui_semi, .Left)
+                            text_trim: .Cap
+                            color: .Some(dot_col)
+                        }))
+                        if cfg.overlay_show_timer && !timer_badge.is_empty() {
+                            v.text("ov-st-tm", timer_badge, v.style(ui.Style {
+                                font: ui.Font.aligned(10.5, fonts.tab_mono, .Center)
+                                text_trim: .Cap
+                                bg: .Some(pal.pill_bg)
+                                corners: .Capsule
+                                pad: ui.Insets.xy(7.0, 2.5)
+                                color: .Some(pal.overlay_muted)
+                            }))
+                        }
+                    }
+                    let anim_w: f32 = std.num.clamp(sp.width - 280.0, 120.0, 300.0)
+                    let p_preset = cfg.overlay_preset
+                    v.spacer("ov-st-sp", .Fill, .Fixed { pt: 1.0 })
+                    v.canvas("ov-canvas", ui.Size { w: anim_w, h: 28.0 }) { mut ctx, _t =>
+                        paint_preset(mut ctx, p_preset, anim_w, 28.0, phase, energy, ring, p_state, pal, preview_mode)
+                    }
+                }
+                if cfg.show_live_caption {
+                    let cap_main = if !line1.is_empty() { line1 } else { badge_lbl }
+                    let cap_col = if !line1.is_empty() { pal.overlay_text } else { pal.overlay_muted }
+                    v.col("ov-st-caps", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                        v.text("ov-cap-1", cap_main, v.style(ui.Style {
+                            font: ui.Font.aligned(13.8, fonts.ui_med, .Left)
+                            text_trim: .Cap
+                            color: .Some(cap_col)
+                        }))
+                        if !line2.is_empty() {
+                            v.text("ov-cap-2", line2, v.style(ui.Style {
+                                font: ui.Font.aligned(13.8, fonts.ui_med, .Left)
+                                text_trim: .Cap
+                                color: .Some(pal.overlay_text)
+                            }))
+                        }
+                    }
+                }
+            }
         } else {
+            let max_chars: u64 = match cfg.overlay_size {
+                .Compact => if cfg.overlay_show_timer && !timer_badge.is_empty() { 24u64 } else { 30u64 }
+                .Wide => 64u64
+                _ => 44u64
+            }
+            let rolling = voxblu.state.live_caption_tail(live_text, max_chars)
             v.row("ov-card", ui.Box { w: .Fill, h: .Fill, gap: 10.0, align: .Center, style: card_st }) { mut v =>
                 let p_state = dict_state
                 v.canvas("ov-blu", ui.Size { w: 32.0, h: 32.0 }) { mut ctx, _t =>
@@ -106,19 +195,27 @@ pub fn draw_overlay<Msg>(
                 }
                 v.col("ov-right", ui.Box { w: .Fill, gap: 2.0, justify: .Center }) { mut v =>
                     if cfg.show_live_caption {
-                        let cap_text = if !live_text.is_empty() {
-                            live_text
-                        } else if !status_note.is_empty() {
-                            status_note
+                        let cap_text = if !rolling.is_empty() {
+                            rolling
                         } else {
-                            voxblu.state.state_label(dict_state)
+                            badge_lbl
                         }
-                        let cap_col = if !live_text.is_empty() { pal.overlay_text } else { c1 }
-                        v.text("ov-cap", cap_text, v.style(ui.Style {
-                            font: ui.Font.aligned(12.0, fonts.ui_med, .Left)
-                            text_trim: .Cap
-                            color: .Some(cap_col)
-                        }))
+                        let cap_col = if !rolling.is_empty() { pal.overlay_text } else { dot_col }
+                        v.row("ov-cap-row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                            v.text("ov-cap", cap_text, v.style(ui.Style {
+                                font: ui.Font.aligned(12.0, fonts.ui_med, .Left)
+                                text_trim: .Cap
+                                color: .Some(cap_col)
+                            }))
+                            v.spacer("ov-cap-sp", .Fill, .Fixed { pt: 1.0 })
+                            if cfg.overlay_show_timer && !timer_badge.is_empty() {
+                                v.text("ov-tm", timer_badge, v.style(ui.Style {
+                                    font: ui.Font.aligned(9.8, fonts.tab_mono, .Right)
+                                    text_trim: .Cap
+                                    color: .Some(pal.overlay_muted)
+                                }))
+                            }
+                        }
                     }
                     let anim_w: f32 = std.num.max(80.0, sp.width - 96.0)
                     let anim_h: f32 = 34.0

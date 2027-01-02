@@ -17,8 +17,8 @@ test "config TOML round-trip preserves all user choices" {
         beam_width: 1u32
         low_cpu: true
         max_duration_secs: 90u32
-        trigger_mode: .HandsFree
-        live_typing: .LiveStream
+        trigger_mode: .AlwaysOn
+        live_typing: .CaptionOnly
         hotkey: "Ctrl+Space"
         ptt_hotkey: "F8"
         cancel_hotkey: "F12"
@@ -46,7 +46,9 @@ test "config TOML round-trip preserves all user choices" {
         app_theme: .Light
         overlay_preset: .RadialHud
         overlay_position: .Hidden
-        overlay_size: .Wide
+        overlay_size: .Studio
+        overlay_always_on: true
+        overlay_show_timer: false
         accent_theme: .BloodCoral
         show_live_caption: false
         overlay_opacity: 0.85
@@ -74,8 +76,8 @@ test "config TOML round-trip preserves all user choices" {
     assert got.beam_width == 1u32
     assert got.low_cpu
     assert got.max_duration_secs == 90u32
-    assert got.trigger_mode == .HandsFree
-    assert got.live_typing == .LiveStream
+    assert got.trigger_mode == .AlwaysOn
+    assert got.live_typing == .CaptionOnly
     assert got.hotkey == "Ctrl+Space"
     assert got.ptt_hotkey == "F8"
     assert got.cancel_hotkey == "F12"
@@ -103,7 +105,9 @@ test "config TOML round-trip preserves all user choices" {
     assert got.app_theme == .Light
     assert got.overlay_preset == .RadialHud
     assert got.overlay_position == .Hidden
-    assert got.overlay_size == .Wide
+    assert got.overlay_size == .Studio
+    assert got.overlay_always_on
+    assert !got.overlay_show_timer
     assert got.accent_theme == .BloodCoral
     assert !got.show_live_caption
     assert got.custom_terms == "VoxBlu, TinyASR"
@@ -192,6 +196,89 @@ test "trigger state machine handles toggle, start, stop, and polishing guards" {
     assert voxblu.state.plan_trigger(.Detecting, .Stop) == .FinishCapture
     assert voxblu.state.plan_trigger(.Polishing, .Toggle) == .None
     assert voxblu.state.plan_trigger(.Idle, .Stop) == .None
+    assert voxblu.state.plan_trigger(.Listening, .Pause) == .PauseCapture
+    assert voxblu.state.plan_trigger(.Detecting, .Pause) == .PauseCapture
+    assert voxblu.state.plan_trigger(.Paused, .Pause) == .ResumeCapture
+    assert voxblu.state.plan_trigger(.Paused, .Start) == .ResumeCapture
+    assert voxblu.state.plan_trigger(.Paused, .Stop) == .FinishCapture
+    assert voxblu.state.plan_trigger(.Paused, .Toggle) == .FinishCapture
+    assert voxblu.state.plan_trigger(.Idle, .Pause) == .None
+    assert voxblu.state.state_name(.Paused) == "paused"
+    assert voxblu.state.state_label(.Paused) == "Paused"
+}
+
+test "experience profiles apply and detect cleanly" {
+    let c = voxblu.config.Config.default_config()
+    voxblu.config.apply_profile(mut c, .Precision)
+    assert voxblu.config.detect_profile(c) == .Some(.Precision)
+    assert c.trigger_mode == .PushToTalk
+    assert c.live_typing == .OnStop
+    assert !c.overlay_always_on
+
+    voxblu.config.apply_profile(mut c, .LiveFlow)
+    assert voxblu.config.detect_profile(c) == .Some(.LiveFlow)
+    assert c.trigger_mode == .Toggle
+    assert c.live_typing == .LiveStream
+    assert c.overlay_always_on
+
+    voxblu.config.apply_profile(mut c, .HandsFree)
+    assert voxblu.config.detect_profile(c) == .Some(.HandsFree)
+    assert c.trigger_mode == .HandsFree
+    assert c.live_typing == .LiveWords
+    assert c.auto_stop_secs == 3u32
+
+    c.overlay_preset = .PulseOrb
+    voxblu.config.apply_profile(mut c, .Studio)
+    assert voxblu.config.detect_profile(c) == .Some(.Studio)
+    assert c.trigger_mode == .AlwaysOn
+    assert c.live_typing == .LiveStream
+    assert c.overlay_always_on
+    assert c.overlay_size == .Studio
+    assert c.overlay_preset == .FlowingStrands
+    assert c.show_live_caption
+    assert c.overlay_show_timer
+
+    // Custom combo (e.g. Hidden HUD) returns None
+    c.overlay_position = .Hidden
+    assert voxblu.config.detect_profile(c) is .None
+}
+
+test "live caption rolling tail, two-line wrap, timer, word count, and markdown export" {
+    assert voxblu.state.count_words("") == 0u64
+    assert voxblu.state.count_words("   ") == 0u64
+    assert voxblu.state.count_words("hello world\nfrom  VoxBlu") == 4u64
+    assert voxblu.state.format_timer_mmss(0i64) == "0:00"
+    assert voxblu.state.format_timer_mmss(4200i64) == "0:04"
+    assert voxblu.state.format_timer_mmss(65000i64) == "1:05"
+
+    assert voxblu.state.live_caption_tail("short phrase", 30u64) == "short phrase"
+    let long_s = "This is a much longer spoken sentence that should scroll smoothly and always show the newest words at the end"
+    let tail = voxblu.state.live_caption_tail(long_s, 36u64)
+    assert tail.starts_with("… ")
+    assert tail.ends_with("the end")
+
+    // UTF-8 safety with accented characters
+    let utf_tail = voxblu.state.live_caption_tail("olá você está gravando uma demonstração incrível agora", 28u64)
+    assert utf_tail.starts_with("… ")
+    assert utf_tail.ends_with("agora")
+
+    let (l1, l2) = voxblu.state.split_caption_two_lines("Speaking live words right inside the Studio floating overlay bar during a recording", 38u64)
+    assert !l1.is_empty()
+    assert !l2.is_empty()
+    assert l2.ends_with("recording")
+
+    let (s1, s2) = voxblu.state.split_caption_two_lines("short line", 38u64)
+    assert s1 == "short line"
+    assert s2 == ""
+
+    let md = voxblu.history.format_markdown_export([
+        voxblu.history.Entry { id: 1u64, timestamp_ms: 0i64, duration_ms: 2000i64, transcribe_ms: 120i64, language: "en", model_id: "tiny", output_mode: "live-stream", text: "First line" },
+        voxblu.history.Entry { id: 2u64, timestamp_ms: 0i64, duration_ms: 3000i64, transcribe_ms: 150i64, language: "pt", model_id: "tiny", output_mode: "caption-only", text: "Second line" },
+    ])
+    assert md.starts_with("# VoxBlu Transcript Export")
+    let p2 = md.find("Second line") ?? 999u64
+    let p1 = md.find("First line") ?? 0u64
+    assert p2 < p1
 }
 
 test "dictionary formatting and text finalization" {
@@ -310,11 +397,18 @@ test "hotkey formatter, matcher, and dynamic compositor snippets" {
     let sway = voxblu.hotkey.sway_snippet("Super+Space", .Toggle)
     assert sway.contains("$$mod+space")
     assert sway.contains("voxblu-ctl toggle --launch")
-    // Hands-Free uses toggle semantics in compositor snippets
+    // Hands-Free and Always-On use toggle semantics in compositor snippets
     let hf_conf = voxblu.hotkey.hyprland_conf_snippet("F9", .HandsFree)
     assert hf_conf.contains("voxblu-ctl toggle --launch")
     let hf_sway = voxblu.hotkey.sway_snippet("F9", .HandsFree)
     assert hf_sway.contains("voxblu-ctl toggle --launch")
+    let ao_conf = voxblu.hotkey.hyprland_conf_snippet("F9", .AlwaysOn)
+    assert ao_conf.contains("voxblu-ctl toggle --launch")
+    let ao_lua = voxblu.hotkey.hyprland_lua_snippet("F9", .AlwaysOn)
+    assert ao_lua.contains("voxblu-ctl toggle --launch")
+    let ao_sway = voxblu.hotkey.sway_snippet("F9", .AlwaysOn)
+    assert ao_sway.contains("voxblu-ctl toggle --launch")
+    assert voxblu.hotkey.command_snippet(.AlwaysOn).contains("voxblu-ctl toggle --launch")
 }
 
 test "live diff computes minimal UTF-8 backspace and insert edits" {

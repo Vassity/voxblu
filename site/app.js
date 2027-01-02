@@ -8,6 +8,9 @@
   const brandCtx = brandCanvas.getContext("2d");
   const frame = document.getElementById("hudFrame");
   const caption = document.getElementById("hudCaption");
+  const hudBadge = document.getElementById("hudBadge");
+  const hudTimer = document.getElementById("hudTimer");
+  const studioBtn = document.getElementById("studioSizeBtn");
   const themeBtn = document.getElementById("themeToggle");
   const themeIcon = document.getElementById("themeIcon");
   const themeLabel = document.getElementById("themeLabel");
@@ -39,14 +42,31 @@
   let preset = "strands";
   let state = "listening";
   let accent = "blue";
+  let hudVis = "always-on";
+  let studioSize = false;
+  let profile = "live-flow";
   let phase = 0;
   let lastTs = performance.now();
 
+  const STREAM_WORDS = [
+    "Keep", "the", "floating", "HUD", "always", "visible", "while", "you",
+    "record", "a", "demo", "and", "watch", "every", "word", "stream",
+    "live", "right", "on", "screen", "without", "leaving", "your", "flow."
+  ];
+
   const CAPTIONS = {
-    listening: "Live: And so let's keep everything local and fast…",
+    paused: "Paused — press Resume to keep speaking, or Stop to finish.",
     polishing: "Polishing full-context pass (beam=4) + TinyPar…",
     pasted: "Pasted cleanly — previous clipboard restored.",
   };
+
+  function liveRollingCaption(t) {
+    const count = (Math.floor(t * 2.4) % (STREAM_WORDS.length + 3)) + 1;
+    const shown = STREAM_WORDS.slice(0, Math.min(count, STREAM_WORDS.length));
+    const maxWords = studioSize ? 18 : 9;
+    if (shown.length <= maxWords) return shown.join(" ");
+    return "… " + shown.slice(shown.length - maxWords).join(" ");
+  }
 
   function synthVoice(t, off) {
     const x = t - off;
@@ -59,6 +79,7 @@
   function stateColors() {
     const pal = PALETTES[theme];
     const [c1, c2, onAccent] = pal[accent];
+    if (state === "paused") return [pal.polishing, "#88838C", theme === "dark" ? "#1C1406" : "#FFFDF9"];
     if (state === "polishing") return [pal.polishing, c2, theme === "dark" ? "#1C1406" : "#FFFDF9"];
     if (state === "pasted") return [pal.ok, c2, theme === "dark" ? "#0B1A14" : "#FFFDF9"];
     return [c1, c2, onAccent];
@@ -343,6 +364,7 @@
   function resizeOverlayCanvas() {
     const isOrb = preset === "orb" || preset === "radial";
     frame.classList.toggle("orb-mode", isOrb);
+    frame.classList.toggle("studio-mode", studioSize && !isOrb);
     canvas.width = isOrb ? 220 : 700;
     canvas.height = isOrb ? 180 : 84;
   }
@@ -356,14 +378,26 @@
     ctx.clearRect(0, 0, w, h);
     const [c1, c2, onAccent] = stateColors();
     const working = state === "polishing";
-    const e = working ? 0.38 : state === "pasted" ? 0.22 : synthVoice(phase, 0);
+    const paused = state === "paused";
+    const e = working ? 0.38 : paused ? 0.10 : state === "pasted" ? 0.22 : synthVoice(phase, 0);
 
     const [bc1, bc2, bon] = PALETTES[theme][accent];
     drawBlu(brandCtx, brandCanvas.width, brandCanvas.height, 0.08, "idle", bc1, bc2, bon);
-    drawBlu(bluCtx, bluCanvas.width, bluCanvas.height, e, state, c1, c2, onAccent);
+    drawBlu(bluCtx, bluCanvas.width, bluCanvas.height, e, paused ? "polishing" : state, c1, c2, onAccent);
 
-    caption.textContent = CAPTIONS[state];
-    caption.style.color = state === "pasted" ? PALETTES[theme].ok : state === "polishing" ? PALETTES[theme].polishing : PALETTES[theme].text;
+    const visLabel = hudVis === "always-on" ? "Always On" : "On Speak";
+    if (hudBadge) hudBadge.textContent = paused ? "Paused" : state === "pasted" ? "Pasted" : visLabel;
+    const secs = Math.floor(phase) % 59;
+    const words = Math.min(STREAM_WORDS.length, (Math.floor(phase * 2.4) % (STREAM_WORDS.length + 3)) + 1);
+    if (hudTimer) hudTimer.textContent = state === "listening" ? `0:${String(secs).padStart(2, "0")} · ${words}w` : profile;
+
+    if (state === "listening") {
+      caption.textContent = liveRollingCaption(phase);
+      caption.style.color = PALETTES[theme].text;
+    } else {
+      caption.textContent = CAPTIONS[state] || "";
+      caption.style.color = state === "pasted" ? PALETTES[theme].ok : PALETTES[theme].polishing;
+    }
 
     if (preset === "strands") drawStrands(w, h, e, c1, c2, working);
     else if (preset === "waveform") drawWaveform(w, h, e, c1, c2, working);
@@ -395,6 +429,42 @@
       document.querySelectorAll("[data-state]").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       state = btn.dataset.state;
+    });
+  });
+
+  document.querySelectorAll("[data-vis]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-vis]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      hudVis = btn.dataset.vis;
+    });
+  });
+
+  if (studioBtn) {
+    studioBtn.addEventListener("click", () => {
+      studioSize = !studioSize;
+      studioBtn.classList.toggle("active", studioSize);
+      resizeOverlayCanvas();
+    });
+  }
+
+  document.querySelectorAll("[data-profile]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-profile]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      profile = btn.dataset.profile;
+      const alwaysOn = profile === "live-flow" || profile === "studio";
+      hudVis = alwaysOn ? "always-on" : "on-speak";
+      document.querySelectorAll("[data-vis]").forEach((b) => b.classList.toggle("active", b.dataset.vis === hudVis));
+      studioSize = profile === "studio";
+      if (studioBtn) studioBtn.classList.toggle("active", studioSize);
+      if (studioSize && (preset === "orb" || preset === "radial")) {
+        preset = "strands";
+        document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("active", b.dataset.preset === "strands"));
+      }
+      state = "listening";
+      document.querySelectorAll("[data-state]").forEach((b) => b.classList.toggle("active", b.dataset.state === "listening"));
+      resizeOverlayCanvas();
     });
   });
 
